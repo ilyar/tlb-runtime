@@ -130,6 +130,13 @@ describe('root-scoped ABI export', () => {
         );
     });
 
+    it('reports an incompatible Maybe writer before returning ABI', () => {
+        const runtime = runtimeBy(
+            'nothing$0 {X:Type} = Maybe X; just$1 {X:Type} value:X = Maybe X; _ v:(Maybe uint8) = Example;',
+        );
+        expect(() => runtime.toTolkABI({ rootType: 'Example' })).toThrow(/Maybe.*nullable data/);
+    });
+
     it('rejects an unknown root and a nonstandard VarUInteger declaration', () => {
         const r = runtimeBy(varuint.replace('len * 8', 'len * 7') + ' _ amount:(VarUInteger 16) = Order;');
         for (const rootType of ['Order', 'Missing']) expect(() => r.toTolkABI({ rootType })).toThrow(TLBSchemaError);

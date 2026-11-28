@@ -21,6 +21,9 @@ export function abiRootTypes(all: ReadonlyMap<string, TLBType>, root: string): R
     function visit(name: string, args: TLBFieldType[]) {
         const type = all.get(name);
         if (!type) throw new TLBSchemaError('Unknown ABI root or field type: ' + name);
+        // Maybe has a dedicated writer which requires its original type argument.
+        if (name === 'Maybe' && args.length)
+            throw new TLBSchemaError('Maybe: ABI specialization cannot preserve the nullable data representation');
         const key = JSON.stringify(args);
         if (instances.has(name)) {
             if (instances.get(name) !== key)
