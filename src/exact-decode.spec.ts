@@ -85,3 +85,14 @@ it('keeps a nested tagged read error over an exact alternative', () => {
     const wire = beginCell().storeUint(128, 8).endCell();
     expect(() => runtime.decodeCell(wire, { exact: true })).toThrow(TLBDataError);
 });
+
+it('preserves a matched payload error even when a catch-all consumes the entire cell', () => {
+    const runtime = runtimeBy('known#ab x:uint8 = Msg; _ rest:Cell = Msg; _ msg:Msg = Box;');
+    const truncated = beginCell().storeUint(0xab, 8).endCell();
+    expect(() => runtime.decodeCell(truncated, { rootType: 'Box', exact: true })).toThrow();
+    const unknown = beginCell().storeUint(0xac, 8).endCell();
+    expect(runtime.decodeCell(unknown, { rootType: 'Box', exact: true })).toMatchObject({
+        kind: 'Box',
+        msg: { kind: 'Msg__' },
+    });
+});
