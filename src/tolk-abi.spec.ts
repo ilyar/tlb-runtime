@@ -90,3 +90,48 @@ it('reports an unrepresentable TL-B constraint during ABI export', () => {
     expect(() => r.toTolkABI()).toThrow(/Limited.*constraints/);
     expect(r.decodeCell(beginCell().storeUint(2, 8).endCell())).toEqual({ kind: 'Limited', n: 2 });
 });
+
+describe('root-scoped ABI export', () => {
+    const either = 'left$0 {X:Type} {Y:Type} value:X = Either X Y; right$1 {X:Type} {Y:Type} value:Y = Either X Y;';
+    const both = 'pair$_ {X:Type} {Y:Type} first:X second:Y = Both X Y;';
+    const tree =
+        'bta_leaf$0 {X:Type} {Y:Type} extra:Y leaf:X = BinTreeAug X Y; bta_fork$1 {X:Type} {Y:Type} left:^(BinTreeAug X Y) right:^(BinTreeAug X Y) extra:Y = BinTreeAug X Y;';
+    const varuint = 'var_uint$_ {n:#} len:(#< n) value:(uint (len * 8)) = VarUInteger n;';
+    const leaf = beginCell().storeBit(0).storeUint(2, 4).storeUint(17, 8).endCell();
+    const fork = beginCell().storeBit(1).storeRef(leaf).storeRef(leaf).storeUint(4, 4).endCell();
+    it.each([
+        [
+            either,
+            '(Either uint8 int16)',
+            [beginCell().storeBit(0).storeUint(42, 8).endCell(), beginCell().storeBit(1).storeInt(-42, 16).endCell()],
+        ],
+        [both, '(Both uint5 int8)', [beginCell().storeUint(9, 5).storeInt(-12, 8).endCell()]],
+        [tree, '(BinTreeAug uint8 uint4)', [leaf, fork]],
+        [varuint, '(VarUInteger 16)', [beginCell().storeCoins(0).endCell(), beginCell().storeCoins(300).endCell()]],
+    ] as const)('specializes %s and preserves its data and cells', (declaration, field, cells) => {
+        const runtime = runtimeBy(declaration + ' _ v:' + field + ' = Example; _ {n:#} a:(bits n) = Unused n;');
+        const abi = runtime.toTolkABI({ rootType: 'Example' });
+        expect(abi.declarations.map((d) => d.name)).not.toContain('Unused');
+        const imported = runtimeBy(abi);
+        for (const cell of cells) {
+            const options = { rootType: 'Example', exact: true };
+            const data = runtime.decodeCell(cell, options);
+            expect(imported.decodeCell(cell, options)).toEqual(data);
+            expect(imported.encodeCell(data).equals(cell)).toBe(true);
+        }
+    });
+
+    it('identifies the field and expression of a dependent width', () => {
+        const r = runtimeBy('message#_ len:(## 7) { len <= 127 } text:(bits (len * 8)) = Message;');
+        expect(() => r.toTolkABI({ rootType: 'Message' })).toThrow(
+            expect.objectContaining({
+                details: { code: 'variable_width', path: 'Message.text', expression: '(len * 8)' },
+            }),
+        );
+    });
+
+    it('rejects an unknown root and a nonstandard VarUInteger declaration', () => {
+        const r = runtimeBy(varuint.replace('len * 8', 'len * 7') + ' _ amount:(VarUInteger 16) = Order;');
+        for (const rootType of ['Order', 'Missing']) expect(() => r.toTolkABI({ rootType })).toThrow(TLBSchemaError);
+    });
+});

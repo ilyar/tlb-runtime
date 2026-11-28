@@ -1,5 +1,5 @@
 import { TLBSchemaError } from './errors';
-import type { TLBConstructor, TLBFieldType, TLBType } from './types';
+import type { TLBConstructor, TLBMathExpr, TLBFieldType, TLBType } from './types';
 
 /** Tolk compiler ABI v1. Indices in fields and declarations address unique_types. */
 type Node = Record<string, unknown>;
@@ -14,6 +14,19 @@ export interface TolkABI {
 
 function fail(message: string): never {
     throw new TLBSchemaError('Tolk ABI: ' + message);
+}
+
+function expression(e: TLBMathExpr): string {
+    switch (e.kind) {
+        case 'TLBVarExpr':
+            return e.x;
+        case 'TLBNumberExpr':
+            return String(e.n);
+        case 'TLBUnaryOp':
+            return e.operation + '(' + expression(e.value) + ')';
+        case 'TLBBinaryOp':
+            return '(' + expression(e.left) + ' ' + e.operation + ' ' + expression(e.right) + ')';
+    }
 }
 
 function list(value: unknown, path: string): Node[] {
@@ -244,12 +257,15 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
         switch (t.kind) {
             case 'TLBNumberType':
             case 'TLBBitsType': {
-                if (
-                    t.bits.kind !== 'TLBNumberExpr' ||
-                    ('upperBound' in t && t.upperBound) ||
-                    ('storeBits' in t && t.storeBits !== undefined)
-                )
-                    break;
+                if (t.bits.kind !== 'TLBNumberExpr') {
+                    const size = expression(t.bits);
+                    throw new TLBSchemaError(path + ' has a variable width of ' + size + ' bits.', {
+                        code: 'variable_width',
+                        path,
+                        expression: size,
+                    });
+                }
+                if (('upperBound' in t && t.upperBound) || ('storeBits' in t && t.storeBits !== undefined)) break;
                 const kind = t.kind === 'TLBBitsType' ? 'bitsN' : t.signed ? 'intN' : 'uintN';
                 return intern({
                     kind,
@@ -290,12 +306,13 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
     }
     const emittedStructs = new Map<string, string>();
     function struct(name: string, c: TLBConstructor) {
-        if (c.parameters.length || c.constraints.length) fail(name + ': dependent parameters or constraints');
+        if (c.parameters.length) fail(name + ': dependent parameters or constraints');
         const ty_idx = intern({ kind: 'StructRef', struct_name: name });
         const fields = c.fields.map((f) => {
             if (f.implicit || f.subFields.length) fail(name + ': implicit or anonymous field');
             return { name: identifier(f.name, name), ty_idx: field(f.fieldType, name + '.' + f.name) };
         });
+        if (c.constraints.length) fail(name + ': dependent parameters or constraints');
         const tag = c.tag.bitLen ? { prefix_num: Number(BigInt(c.tag.binary)), prefix_len: c.tag.bitLen } : undefined;
         prefix(tag, name);
         const declaration = { kind: 'struct', name, ty_idx, ...(tag && { prefix: tag }), fields };

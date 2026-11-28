@@ -13,6 +13,7 @@ import {
     DictionaryKey,
 } from '@ton/core';
 
+import { abiRootTypes } from './abi-root';
 import { abiToTLB, tlbToABI, type TolkABI } from './tolk-abi';
 import { compileLegacySchema, legacyFieldName } from './legacySchema';
 import { Schema } from './schema';
@@ -307,7 +308,9 @@ export class TLBRuntime<T = ParsedCell> {
         return this.schema;
     }
 
-    toTolkABI(): TolkABI {
+    toTolkABI(options: { rootType?: string } = {}): TolkABI {
+        if (options.rootType !== undefined)
+            return tlbToABI(abiRootTypes(this.typeMap, options.rootType), options.rootType);
         return this.sourceABI ? structuredClone(this.sourceABI) : tlbToABI(this.typeMap, this.lastTypeName);
     }
 
