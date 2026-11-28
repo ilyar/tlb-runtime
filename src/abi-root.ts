@@ -21,9 +21,6 @@ export function abiRootTypes(all: ReadonlyMap<string, TLBType>, root: string): R
     function visit(name: string, args: TLBFieldType[]) {
         const type = all.get(name);
         if (!type) throw new TLBSchemaError('Unknown ABI root or field type: ' + name);
-        // Maybe has a dedicated writer which requires its original type argument.
-        if (name === 'Maybe' && args.length)
-            throw new TLBSchemaError('Maybe: ABI specialization cannot preserve the nullable data representation');
         const key = JSON.stringify(args);
         if (instances.has(name)) {
             if (instances.get(name) !== key)
@@ -32,15 +29,30 @@ export function abiRootTypes(all: ReadonlyMap<string, TLBType>, root: string): R
         }
         instances.set(name, key);
         const constructors = type.constructors.map((c) => {
-            if (
-                args.length !== c.parameters.length ||
-                c.parameters.some((p) => p.variable.type !== 'Type' || p.variable.negated)
-            )
+            const bindings = new Map<string, TLBFieldType>();
+            if (args.length !== c.parameters.length)
                 throw new TLBSchemaError(name + ': expected concrete type arguments');
-            const bindings = new Map(c.parameters.map((p, i) => [p.variable.name, args[i]]));
+            for (const [i, p] of c.parameters.entries()) {
+                const arg = args[i];
+                if (
+                    p.variable.type === '#' &&
+                    (p.paramExpr?.kind !== 'TLBVarExpr' ||
+                        p.paramExpr.x !== p.variable.name ||
+                        p.variable.isField ||
+                        p.variable.negated ||
+                        arg.kind !== 'TLBNumberType' ||
+                        arg.bits.kind !== 'TLBNumberExpr')
+                )
+                    throw new TLBSchemaError(name + ': expected concrete numeric argument for ' + p.variable.name);
+                bindings.set(p.variable.name, arg);
+            }
             function substitute(t: TLBFieldType): TLBFieldType {
                 if (t.kind === 'TLBRefType' || t.kind === 'TLBCellInsideType' || t.kind === 'TLBHashmapType')
                     return { ...t, value: substitute(t.value) };
+                if (t.kind === 'TLBNumberType' || t.kind === 'TLBBitsType') {
+                    const arg = t.bits.kind === 'TLBVarExpr' && bindings.get(t.bits.x);
+                    return arg && arg.kind === 'TLBNumberType' ? { ...t, bits: arg.bits } : t;
+                }
                 if (t.kind !== 'TLBNamedType') return t;
                 return (
                     (!t.arguments.length && bindings.get(t.name)) || { ...t, arguments: t.arguments.map(substitute) }
@@ -49,7 +61,13 @@ export function abiRootTypes(all: ReadonlyMap<string, TLBType>, root: string): R
             const fields = c.fields
                 .filter((f) => !(f.implicit && f.name && bindings.has(f.name)))
                 .map((f) => ({ ...f, fieldType: lower(substitute(f.fieldType)) }));
-            return { ...c, fields, parameters: [] };
+            const abiConstants = c.parameters.flatMap((p, i) => {
+                const arg = args[i];
+                return p.variable.type === '#' && arg.kind === 'TLBNumberType' && arg.bits.kind === 'TLBNumberExpr'
+                    ? [{ name: p.variable.name, value: arg.bits.n }]
+                    : [];
+            });
+            return { ...c, fields, parameters: [], abiConstants };
         });
         result.set(name, { ...type, constructors });
     }

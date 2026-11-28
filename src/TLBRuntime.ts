@@ -4361,11 +4361,12 @@ export class TLBRuntime<T = ParsedCell> {
                 // Handle Maybe type: nothing$0 (tag 0) or just$1 (tag 1) with value field
                 if (fieldType.name === 'Maybe') {
                     const args = fieldType.arguments ?? [];
-                    if (args.length < 1) {
+                    const maybe = this.typeMap.get('Maybe');
+                    const concrete = maybe?.constructors.every((c) => !c.parameters.length);
+                    if (!args.length && !concrete) {
                         throw new TLBDataError('Maybe requires one argument: the inner type (X)');
                     }
 
-                    const maybe = this.typeMap.get('Maybe');
                     const kind = value?.kind;
                     if (typeof kind === 'string' && maybe?.constructors.some((c) => kind === 'Maybe_' + c.name)) {
                         this.serializeType(maybe, value, builder, args, variables);
@@ -4378,9 +4379,10 @@ export class TLBRuntime<T = ParsedCell> {
                             return (
                                 fields.length === 1 &&
                                 !!field.name &&
-                                field.fieldType.kind === 'TLBNamedType' &&
-                                field.fieldType.name === c.parameters[0]?.variable.name &&
-                                !field.fieldType.arguments.length
+                                (concrete ||
+                                    (field.fieldType.kind === 'TLBNamedType' &&
+                                        field.fieldType.name === c.parameters[0]?.variable.name &&
+                                        !field.fieldType.arguments.length))
                             );
                         });
                         if (matches.length !== 1)

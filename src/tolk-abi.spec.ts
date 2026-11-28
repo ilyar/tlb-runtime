@@ -130,11 +130,37 @@ describe('root-scoped ABI export', () => {
         );
     });
 
-    it('reports an incompatible Maybe writer before returning ABI', () => {
-        const runtime = runtimeBy(
-            'nothing$0 {X:Type} = Maybe X; just$1 {X:Type} value:X = Maybe X; _ v:(Maybe uint8) = Example;',
+    it.each([
+        ['_ {x:#} my_val:(## x) = A x; _ value:(A 8) = Example;', 'Example', beginCell().storeUint(42, 8).endCell()],
+        [varuint + ' nanograms$_ amount:(VarUInteger 16) = Grams;', 'Grams', beginCell().storeCoins(123n).endCell()],
+        ...[false, true].map((present) => {
+            const cell = beginCell().storeBit(present);
+            if (present) cell.storeUint(42, 8);
+            return [
+                'nothing$0 {X:Type} = Maybe X; just$1 {X:Type} value:X = Maybe X; _ v:(Maybe uint8) = Example;',
+                'Example',
+                cell.endCell(),
+            ] as const;
+        }),
+    ] as const)('preserves decoded values and wire layout for %s', (schema, rootType, cell) => {
+        const runtime = runtimeBy(schema);
+        const imported = runtimeBy(JSON.parse(JSON.stringify(runtime.toTolkABI({ rootType }))));
+        const options = { rootType, exact: true };
+        const data = runtime.decodeCell(cell, options);
+        expect(imported.decodeCell(cell, options)).toEqual(data);
+        expect(imported.encodeCell(data).equals(cell)).toBe(true);
+    });
+
+    it('rejects a reserved declaration with a different wire layout', () => {
+        const r = runtimeBy('_ amount:uint8 = Grams;');
+        expect(() => r.toTolkABI({ rootType: 'Grams' })).toThrow(/Grams: expected amount/);
+    });
+
+    it('reports the controlling field of a conditional payload', () => {
+        const r = runtimeBy('_ flags:uint8 proto_list:flags.0?uint8 = Record;');
+        expect(() => r.toTolkABI({ rootType: 'Record' })).toThrow(
+            /Record\.proto_list: presence depends on \(flags \. 0\)/,
         );
-        expect(() => runtime.toTolkABI({ rootType: 'Example' })).toThrow(/Maybe.*nullable data/);
     });
 
     it('rejects an unknown root and a nonstandard VarUInteger declaration', () => {

@@ -46,6 +46,53 @@ function identifier(value: unknown, path: string): string {
     return value;
 }
 
+function declarationName(name: string) {
+    if (
+        !/^[A-Z][A-Za-z0-9_]*$/.test(name) ||
+        /^(?:Cell|Coins|MsgAddress(?:Int|Ext)?|SnakeString|HashmapE|VarUInteger|Type)$/.test(name)
+    )
+        fail(name + ': unsupported TL-B type name');
+}
+
+// The codec gives these names built-in semantics when used as field types.
+function checkBuiltinLayout(d: Node, types: Node[], defs: Node[]) {
+    if (d.name === 'Grams') {
+        const fields = list(d.fields, 'Grams.fields');
+        const amount = types[fields[0]?.ty_idx as number];
+        if (
+            d.kind !== 'struct' ||
+            d.prefix ||
+            fields.length !== 1 ||
+            fields[0].name !== 'amount' ||
+            amount?.kind !== 'varuintN' ||
+            amount.n !== 16
+        )
+            fail('Grams: expected amount encoded as VarUInteger 16');
+    }
+    if (d.name === 'Bool') {
+        const target = types[d.target_ty_idx as number];
+        const variants = list(target?.variants, 'Bool.variants');
+        if (
+            d.kind !== 'alias' ||
+            target?.kind !== 'union' ||
+            variants.length !== 2 ||
+            ![0, 1].every((bit) =>
+                variants.some((v) => {
+                    const variant = defs.find((item) => item.ty_idx === v.variant_ty_idx);
+                    return (
+                        v.prefix_num === bit &&
+                        v.prefix_len === 1 &&
+                        variant?.kind === 'struct' &&
+                        variant.name === (bit ? 'Bool_bool_true' : 'Bool_bool_false') &&
+                        list(variant.fields, 'Bool.fields').length === 0
+                    );
+                }),
+            )
+        )
+            fail('Bool: expected false and true constructors with one-bit tags');
+    }
+}
+
 function prefix(value: unknown, path: string): string {
     if (value === undefined) return '';
     if (!value || typeof value !== 'object') fail(path + ': invalid prefix');
@@ -114,11 +161,8 @@ export function abiToTLB(abi: TolkABI): string {
     }
     for (const d of declarations) {
         const name = identifier(d.name, 'declaration');
-        if (
-            !/^[A-Z]/.test(name) ||
-            /^(?:Cell|Bool|Grams|Coins|MsgAddress(?:Int|Ext)?|SnakeString|HashmapE|VarUInteger|Type)$/.test(name)
-        )
-            fail(name + ': unsupported TL-B type name');
+        declarationName(name);
+        checkBuiltinLayout(d, types, declarations);
         if (names.has(name)) fail(name + ': duplicate declaration');
         names.add(name);
         if (d.custom_pack_unpack) fail(name + ': custom serialization');
@@ -180,12 +224,16 @@ export function abiToTLB(abi: TolkABI): string {
         return builtin.get(String(t.kind)) ?? fail(path + ': unsupported field type ' + String(t.kind));
     }
     function fields(d: Node): string {
-        return list(d.fields, String(d.name) + '.fields')
-            .map((f) => {
-                const name = identifier(f.name, String(d.name));
-                return name + ':' + fieldType(f.ty_idx, d.name + '.' + name);
-            })
-            .join(' ');
+        const constants = list(d.tlb_implicit_constants ?? [], String(d.name)).map((c) => {
+            const name = identifier(c.name, String(d.name));
+            const value = integer(c.value, 0, Number.MAX_SAFE_INTEGER, String(d.name));
+            return '{' + name + ':#} {' + name + ' = ' + value + '}';
+        });
+        const physical = list(d.fields, String(d.name) + '.fields').map((f) => {
+            const name = identifier(f.name, String(d.name));
+            return name + ':' + fieldType(f.ty_idx, d.name + '.' + name);
+        });
+        return [...constants, ...physical].join(' ');
     }
     function line(ctor: string, bits: string, body: string, result: unknown): string {
         return ctor + (bits ? '$' + bits : '#_') + ' ' + (body ? body + ' ' : '') + '= ' + result + ';';
@@ -273,6 +321,7 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
                 });
             }
             case 'TLBNamedType':
+                if (t.name === 'SnakeString') return fail(path + ': inline SnakeString consumes the current cell tail');
                 if (!t.arguments.length && types.has(t.name)) return intern(reference(t.name));
                 break;
             case 'TLBRefType':
@@ -294,6 +343,9 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
                         value_ty_idx: field(t.value, path),
                     });
                 break;
+            case 'TLBCondType':
+            case 'TLBConditionalType':
+                return fail(path + ': presence depends on ' + expression(t.condition));
             case 'TLBCoinsType':
                 return intern({ kind: 'coins' });
             case 'TLBBoolType':
@@ -315,7 +367,14 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
         if (c.constraints.length) fail(name + ': dependent parameters or constraints');
         const tag = c.tag.bitLen ? { prefix_num: Number(BigInt(c.tag.binary)), prefix_len: c.tag.bitLen } : undefined;
         prefix(tag, name);
-        const declaration = { kind: 'struct', name, ty_idx, ...(tag && { prefix: tag }), fields };
+        const declaration = {
+            kind: 'struct',
+            name,
+            ty_idx,
+            ...(tag && { prefix: tag }),
+            ...(c.abiConstants?.length && { tlb_implicit_constants: c.abiConstants }),
+            fields,
+        };
         const signature = JSON.stringify(declaration);
         const previous = emittedStructs.get(name);
         if (previous && previous !== signature) fail(name + ': variant name collision');
@@ -347,6 +406,7 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
     let nextId = 129;
     for (const t of types.values()) {
         if (t.isAnon) fail(t.name + ': anonymous type');
+        declarationName(t.name);
         if (t.constructors.length === 1) {
             struct(t.name, t.constructors[0]);
             continue;
@@ -378,6 +438,7 @@ export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: str
             target_ty_idx: intern({ kind: 'union', variants, stack_width: width(t.name) }),
         });
     }
+    for (const d of declarations) checkBuiltinLayout(d, pool, declarations);
     const last = declarations.findIndex((d) => d.name === lastTypeName);
     if (last >= 0) declarations.push(...declarations.splice(last, 1));
     return {
