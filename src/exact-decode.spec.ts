@@ -96,3 +96,9 @@ it('preserves a matched payload error even when a catch-all consumes the entire 
         msg: { kind: 'Msg__' },
     });
 });
+
+it('selects a fully consumed tagless root after an unsolvable equality', () => {
+    const r = runtimeBy('_ x:(## 8) = Small; _ x:(## 8) { y:# } { 2 * y = x } = Even;');
+    expect(r.decodeCell(beginCell().storeUint(5, 8).endCell(), { exact: true })).toEqual({ kind: 'Small', x: 5 });
+    expect(r.decodeCell(beginCell().storeUint(4, 8).endCell(), { exact: true })).toEqual({ kind: 'Even', x: 4, y: 2 });
+});
