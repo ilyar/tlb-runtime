@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { beginCell, Dictionary } from '@ton/core';
+import { expect } from '@jest/globals';
+import { Address, beginCell, Dictionary } from '@ton/core';
 
 import { runtimeBy, TLBRuntime, TolkABI, TLBSchemaError, unwrap } from './index';
 
@@ -166,5 +167,57 @@ describe('root-scoped ABI export', () => {
     it('rejects an unknown root and a nonstandard VarUInteger declaration', () => {
         const r = runtimeBy(varuint.replace('len * 8', 'len * 7') + ' _ amount:(VarUInteger 16) = Order;');
         for (const rootType of ['Order', 'Missing']) expect(() => r.toTolkABI({ rootType })).toThrow(TLBSchemaError);
+    });
+});
+
+describe('standalone TL-B from the owner-controlled Counter ABI', () => {
+    const abi: TolkABI = JSON.parse(readFileSync(resolve(__dirname, '../testdata/tolk/OwnerCounter.abi.json'), 'utf8'));
+    const imported = runtimeBy(abi);
+    const tlb = imported.toTLB();
+    const exported = runtimeBy(tlb);
+    expect.addEqualityTesters([(a, b) => (a instanceof Address && b instanceof Address ? a.equals(b) : undefined)]);
+    const owner = new Address(0, Buffer.alloc(32, 23));
+
+    it('includes just the address dependencies, once each', () => {
+        for (const tag of ['nothing$0', 'just$1', 'anycast_info$_', 'addr_std$10', 'addr_var$11'])
+            expect(tlb.split(tag)).toHaveLength(2);
+        expect(tlb).not.toMatch(/MsgAddressExt|HashmapE|VarUInteger/);
+        expect(tlb).toContain('_#_ id:uint32 owner:MsgAddressInt counter:uint32 = Storage;');
+        expect(tlb).toContain('_#7e8764ef increaseBy:uint32 = IncreaseCounter;');
+        expect(tlb).toContain('_#283b4c3f decreaseBy:uint32 = DecreaseCounter;');
+        expect(tlb).toContain('_#3a752f06 = ResetCounter;');
+    });
+
+    it.each([
+        ['Storage', beginCell().storeUint(19, 32).storeAddress(owner).storeUint(55, 32).endCell()],
+        ['IncreaseCounter', beginCell().storeUint(0x7e8764ef, 32).storeUint(3, 32).endCell()],
+        ['DecreaseCounter', beginCell().storeUint(0x283b4c3f, 32).storeUint(9, 32).endCell()],
+        ['ResetCounter', beginCell().storeUint(0x3a752f06, 32).endCell()],
+    ] as const)('round-trips the original %s cell through both formats', (rootType, cell) => {
+        const options = { rootType, exact: true };
+        const data = imported.decodeCell(cell, options);
+        expect(exported.decodeCell(cell, options)).toEqual(data);
+        expect(exported.encodeCell(data).equals(cell)).toBe(true);
+        expect(imported.encodeCell(data).equals(cell)).toBe(true);
+    });
+
+    it('keeps an ABI declaration named Maybe distinct from the standard address dependency', () => {
+        const schema = '_ value:uint8 = Maybe; _ owner:MsgAddressInt m:Maybe = Packet;';
+        const exported = runtimeBy(runtimeBy(schema).toTolkABI()).toTLB();
+        expect(exported).toContain('just$1 {X:Type} value:X = MaybeStd X;');
+        expect(exported).toContain('addr_std$10 anycast:(MaybeStd Anycast)');
+        expect(exported).toContain('_#_ value:uint8 = Maybe;');
+    });
+
+    it.each([
+        ['00000001', '#01'],
+        ['000', '$000'],
+        ['001', '$001'],
+        ['0000', '#0'],
+    ])('retains the width of %s', (bits, tag) => {
+        const source = '_$' + bits + ' = Packet;';
+        const runtime = runtimeBy(source);
+        expect(runtime.toTLB()).toBe(source);
+        expect(runtimeBy(runtime.toTolkABI()).toTLB()).toBe('_' + tag + ' = Packet;');
     });
 });

@@ -1,3 +1,4 @@
+import { standaloneTLB } from './standard-tlb';
 import { TLBSchemaError } from './errors';
 import type { TLBConstructor, TLBMathExpr, TLBFieldType, TLBType } from './types';
 
@@ -236,7 +237,15 @@ export function abiToTLB(abi: TolkABI): string {
         return [...constants, ...physical].join(' ');
     }
     function line(ctor: string, bits: string, body: string, result: unknown): string {
-        return ctor + (bits ? '$' + bits : '#_') + ' ' + (body ? body + ' ' : '') + '= ' + result + ';';
+        let tag = '#_';
+        if (bits.length % 4) tag = '$' + bits;
+        else if (bits.length)
+            tag =
+                '#' +
+                BigInt('0b' + bits)
+                    .toString(16)
+                    .padStart(bits.length / 4, '0');
+        return ctor + tag + ' ' + (body ? body + ' ' : '') + '= ' + result + ';';
     }
     function unionLines(target: Node, name: string): string[] {
         const variants = list(target.variants, String(name));
@@ -280,7 +289,7 @@ export function abiToTLB(abi: TolkABI): string {
             return line('_', '', 'value:' + fieldType(d.target_ty_idx, String(d.name)), d.name);
         return unionLines(target, String(d.name));
     });
-    return [...helperLines, ...lines].join('\n');
+    return standaloneTLB([...helperLines, ...lines].join('\n'));
 }
 
 export function tlbToABI(types: ReadonlyMap<string, TLBType>, lastTypeName?: string): TolkABI {

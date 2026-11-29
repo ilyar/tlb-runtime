@@ -13,6 +13,7 @@ import {
     DictionaryKey,
 } from '@ton/core';
 
+import { nativeTLBBody } from './standard-tlb';
 import { abiRootTypes } from './abi-root';
 import { abiToTLB, tlbToABI, type TolkABI } from './tolk-abi';
 import { compileLegacySchema, legacyFieldName } from './legacySchema';
@@ -264,7 +265,7 @@ export class TLBRuntime<T = ParsedCell> {
             (!Number.isSafeInteger(config.maxDecodeDepth) || config.maxDecodeDepth < 1)
         )
             throw new TLBSchemaError('maxDecodeDepth must be a positive safe integer');
-        const compiled = compileSchema(schema);
+        const compiled = compileSchema(nativeTLBBody(schema));
         this.typeMap = compiled.types;
         this.lastTypeName = compiled.lastTypeName;
         (config as Partial<TLBRuntimeConfig>).autoText = config.autoText ?? true;
