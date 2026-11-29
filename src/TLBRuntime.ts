@@ -632,6 +632,7 @@ export class TLBRuntime<T = ParsedCell> {
                 );
                 if (result.success) {
                     if (exact && (prev.remainingBits || prev.remainingRefs)) {
+                        if (matchedTag) taggedPayloadFailed = true;
                         partialMatch = new TrailingRootDataError(
                             `${type.name}: ${prev.remainingBits} bits and ${prev.remainingRefs} refs remaining`,
                         );

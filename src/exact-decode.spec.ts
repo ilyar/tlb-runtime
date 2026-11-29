@@ -112,3 +112,9 @@ it('skips an ineligible compound result without consuming the following field in
     expect(data).toEqual({ kind: 'Box', c: { kind: 'Choice_odd' }, tail: 128 });
     expect(runtime.encodeCell(data).equals(wire)).toBe(true);
 });
+
+it('keeps trailing data behind a matched tag out of the tagless catch-all', () => {
+    const runtime = runtimeBy('known#ab x:uint8 = Msg; _ rest:Cell = Msg;');
+    const wire = beginCell().storeUint(0xab0102, 24).endCell();
+    expect(() => runtime.decodeCell(wire, { rootType: 'Msg', exact: true })).toThrow(/8 bits and 0 refs remaining/);
+});
