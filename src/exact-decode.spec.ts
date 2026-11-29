@@ -102,3 +102,13 @@ it('selects a fully consumed tagless root after an unsolvable equality', () => {
     expect(r.decodeCell(beginCell().storeUint(5, 8).endCell(), { exact: true })).toEqual({ kind: 'Small', x: 5 });
     expect(r.decodeCell(beginCell().storeUint(4, 8).endCell(), { exact: true })).toEqual({ kind: 'Even', x: 4, y: 2 });
 });
+
+it('skips an ineligible compound result without consuming the following field in exact mode', () => {
+    const runtime = runtimeBy(
+        'even$1 {n:#} x:uint8 = Choice (2 * n); odd$_ = Choice 1; _ c:(Choice 1) tail:uint8 = Box;',
+    );
+    const wire = beginCell().storeUint(0x80, 8).endCell();
+    const data = runtime.decodeCell(wire, { rootType: 'Box', exact: true });
+    expect(data).toEqual({ kind: 'Box', c: { kind: 'Choice_odd' }, tail: 128 });
+    expect(runtime.encodeCell(data).equals(wire)).toBe(true);
+});
