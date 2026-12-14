@@ -17,6 +17,7 @@ import {
     walk,
 } from 'tlb-parser-v2';
 
+import { MathExprEvaluator, UnboundVariableError } from '../MathExprEvaluator';
 import { validateSnakeTails } from '../snake-string';
 import { Result } from '../Result';
 import { TLBSchemaError } from '../errors';
@@ -94,11 +95,17 @@ export class Schema {
                 'MsgAddressInt',
                 'MsgAddressExt',
                 'HashmapE',
+                'SnakeData',
+                'SnakeBytes',
             ]) {
                 if (!declarationMap.has(name) && new RegExp('\\b' + name + '\\b').test(source)) {
                     const builtin = schema.defineBuiltinType(
                         name,
-                        name === 'HashmapE' ? ['#', 'Type'] : name === 'VarUInteger' ? ['#'] : [],
+                        name === 'HashmapE'
+                            ? ['#', 'Type']
+                            : name === 'VarUInteger' || name === 'SnakeBytes'
+                              ? ['#']
+                              : [],
                         false,
                     );
                     if (name === 'Bool') builtin.setupSize(1);
@@ -1856,6 +1863,34 @@ export class Schema {
                     };
                 }
 
+                if (typeName === 'SnakeData' || typeName === 'SnakeBytes') {
+                    const target = expr.typeApplied;
+                    if (expr.args.length !== target.arity)
+                        throw new Error(typeName + ': expected ' + target.arity + ' arguments');
+                    if (target.isBuiltin) {
+                        if (typeName === 'SnakeData')
+                            return {
+                                kind: 'TLBNamedType',
+                                name: typeName,
+                                arguments: [],
+                                binarySnake: { kind: typeName },
+                            };
+                        const length = this.typeExprToTLBMathExpr(expr.args[0], paramNameMap);
+                        if (expr.args[0].negated) throw new Error('SnakeBytes requires an input length');
+                        try {
+                            if (new MathExprEvaluator().evaluate(length) < 0)
+                                throw new Error('Negative SnakeBytes length');
+                        } catch (error) {
+                            if (!(error instanceof UnboundVariableError)) throw error;
+                        }
+                        return {
+                            kind: 'TLBNamedType',
+                            name: typeName,
+                            arguments: [{ kind: 'TLBExprMathType', initialExpr: length }],
+                            binarySnake: { kind: typeName, length },
+                        };
+                    }
+                }
                 const definition = expr.typeApplied.constructors[0];
                 const constructorName = definition && this.symbols.getName(definition.constrName);
                 if (typeName === 'VmStack' && constructorName === 'vm_stack') {

@@ -11,7 +11,13 @@ declare module './TLBRuntime' {
 }
 
 function graph(runtime: TLBRuntime, options: TypeExportOptions) {
-    return resolveTypeGraph(runtime.getTypes(), runtime.lastTypeName, options, runtime.config.autoText);
+    return resolveTypeGraph(
+        runtime.getTypes(),
+        runtime.lastTypeName,
+        options,
+        runtime.config.autoText,
+        runtime.config.snakeFormat,
+    );
 }
 
 TLBRuntime.prototype.toJSONSchema = function (options = {}) {

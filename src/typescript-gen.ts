@@ -23,6 +23,8 @@ export function typescript(graph: ResolvedTypeGraph, options: TypeScriptOptions)
     }
     function field(t: ResolvedFieldType): string {
         switch (t.kind) {
+            case 'snake':
+                return t.binary ? 'Uint8Array' : 'string';
             case 'ref':
                 return t.target;
             case 'number':

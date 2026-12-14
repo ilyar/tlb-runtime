@@ -1,5 +1,6 @@
 import { beginCell, Builder, Cell, Slice } from '@ton/core';
 
+import { MathExprEvaluator } from './MathExprEvaluator';
 import { TLBDataError, TLBSchemaError } from './errors';
 import type { TLBField, TLBFieldType, TLBType } from './types';
 
@@ -17,24 +18,35 @@ export function validateSnakeTails(types: ReadonlyMap<string, TLBType>): void {
         return known;
     }
 
+    const evaluator = new MathExprEvaluator();
+    function repetitions(t: TLBFieldType): number | undefined {
+        if (t.kind !== 'TLBMultipleType') return 1;
+        if (t.times.kind === 'TLBNumberExpr') return t.times.n;
+        try {
+            return evaluator.evaluate(t.times);
+        } catch {
+            // Only a provable zero or one can relax the inline tail rule.
+            return undefined;
+        }
+    }
+
     function consumesTail(t: TLBFieldType, params: ReadonlySet<string>, owner: string): boolean {
         if (t.kind === 'TLBNamedType') {
-            if (t.name === 'SnakeString' || params.has(t.name)) return true;
+            if (t.binarySnake || t.name === 'SnakeString' || params.has(t.name)) return true;
             const target = types.get(t.name);
             if (!target) return false;
             const tailArgs = t.arguments.flatMap((arg, i) => (consumesTail(arg, params, owner) ? [i] : []));
             return layout(target, tailArgs).consumesTail;
         }
         if ('value' in t && typeof t.value === 'object') {
-            if (t.kind === 'TLBMultipleType' && t.times.kind === 'TLBNumberExpr' && t.times.n === 0) return false;
-            const inner = consumesTail(t.value, params, owner);
-            if (inner && t.kind === 'TLBMultipleType' && !(t.times.kind === 'TLBNumberExpr' && t.times.n === 1))
+            const count = repetitions(t);
+            if (count === 0 || !consumesTail(t.value, params, owner)) return false;
+            if (count !== 1)
                 throw new TLBSchemaError(
-                    owner + ': repeated inline SnakeString has no cell boundary; use ^SnakeString',
+                    owner +
+                        ': repeated inline SnakeString or binary snake has no cell boundary; use a reference such as ^SnakeString or ^SnakeData',
                 );
-            return (
-                inner && (t.kind === 'TLBCondType' || t.kind === 'TLBConditionalType' || t.kind === 'TLBMultipleType')
-            );
+            return t.kind === 'TLBCondType' || t.kind === 'TLBConditionalType' || t.kind === 'TLBMultipleType';
         }
         return false;
     }
@@ -50,8 +62,12 @@ export function validateSnakeTails(types: ReadonlyMap<string, TLBType>): void {
                 t.bits.n === 0
             )
                 continue;
+            if (tail && repetitions(t) === 0) continue;
             if (tail)
-                throw new TLBSchemaError(owner + ': inline SnakeString must be last in its cell; use ^SnakeString');
+                throw new TLBSchemaError(
+                    owner +
+                        ': inline SnakeString or binary snake must be last in its cell; use a reference such as ^SnakeString or ^SnakeData',
+                );
             if (f.subFields.length) check(f.subFields, owner, params);
             else tail = consumesTail(t, params, owner);
         }
@@ -106,7 +122,11 @@ export function writeSnakeString(value: string, builder: Builder, limit: number)
     checkDepth(1 + Math.ceil(Math.max(0, length - firstBytes) / 127), limit);
     if (length > firstBytes && builder.availableRefs === 0)
         throw new TLBDataError('SnakeString needs a reference slot');
-    const bytes = Buffer.from(value, 'utf8');
+    storeBytes(Buffer.from(value, 'utf8'), builder, firstBytes);
+}
+
+export function storeBytes(bytes: Buffer, builder: Builder, firstBytes: number): void {
+    const length = bytes.length;
     let next: Cell | undefined;
     for (let end = length; end > firstBytes; ) {
         const start = firstBytes + 127 * Math.floor((end - firstBytes - 1) / 127);

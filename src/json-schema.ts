@@ -1,4 +1,10 @@
-import type { ResolvedField, ResolvedFieldType, ResolvedTypeGraph, TypeExportOptions } from './type-graph';
+import type {
+    SnakeAnnotation,
+    ResolvedField,
+    ResolvedFieldType,
+    ResolvedTypeGraph,
+    TypeExportOptions,
+} from './type-graph';
 
 export interface JSONSchemaOptions extends TypeExportOptions {
     title?: string;
@@ -13,6 +19,9 @@ export interface JSONSchemaObject {
     description?: string;
     const?: string | boolean;
     pattern?: string;
+    minLength?: number;
+    maxLength?: number;
+    'x-tlb-snake'?: SnakeAnnotation;
     minimum?: number;
     maximum?: number;
     minItems?: number;
@@ -117,6 +126,15 @@ export function jsonSchema(graph: ResolvedTypeGraph, options: JSONSchemaOptions)
             }
             case 'boolean':
                 return t.value === undefined ? { type: 'boolean' } : { const: t.value };
+            case 'snake': {
+                const snake = t.annotation;
+                const schema: JSONSchemaObject = { type: 'string', 'x-tlb-snake': snake };
+                if (snake.kind !== 'SnakeString') schema.pattern = '^(?:[0-9a-fA-F]{2})*$';
+                if (snake.kind === 'SnakeBytes' && typeof snake.length === 'number') {
+                    schema.minLength = schema.maxLength = snake.length * 2;
+                }
+                return schema;
+            }
             case 'string':
                 return { type: 'string' };
             case 'bits':

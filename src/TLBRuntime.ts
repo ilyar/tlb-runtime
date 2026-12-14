@@ -15,6 +15,7 @@ import {
 
 import { compileLegacySchema, legacyFieldName } from './legacySchema';
 import { Schema } from './schema';
+import { BinaryField, BinarySnakeError } from './binary-snake';
 import { readSnakeString, writeSnakeString } from './snake-string';
 import { type CellInput, decodeBits, stringToBits, toCell } from './common';
 import { MathExprEvaluator, safeExpressionNumber, UnboundVariableError } from './MathExprEvaluator';
@@ -41,6 +42,7 @@ export type DecodedCell =
     | boolean
     | null
     | BitString
+    | Uint8Array
     | Address
     | ExternalAddress
     | Dictionary<DictionaryKeyTypes, DecodedCell>
@@ -227,7 +229,9 @@ export interface DecodeCellOptions {
 type DecodeFrame<T, R = Result<T>> = Generator<DecodeFrame<T>, R, Result<T>>;
 export interface TLBRuntimeConfig {
     autoText: boolean;
-    /** Maximum cells per SnakeString, including its first cell. Unlimited by default. */
+    /** Binary snakes decode to lowercase hex by default. Both modes accept hex and Uint8Array. */
+    snakeFormat?: 'hex' | 'uint8array';
+    /** Cells per chain, including the first. Defaults to 1000 for binary snakes and unlimited for text. */
     maxSnakeDepth?: number;
     /** Maximum active named types when decoding, including inline wrappers. Defaults to 4096. */
     maxDecodeDepth?: number;
@@ -244,6 +248,7 @@ export class TLBRuntime<T = ParsedCell> {
     readonly lastTypeName?: string;
     private readonly resultArgs = new WeakMap<object, (number | undefined)[]>();
     private exactRetriesLeft?: number;
+    private fieldPath = '';
     private activeDecodeFrames = 0;
     private constructor(
         readonly schema: string,
@@ -268,6 +273,8 @@ export class TLBRuntime<T = ParsedCell> {
             (!Number.isSafeInteger(config.maxExactRetries) || config.maxExactRetries < 0)
         )
             throw new TLBSchemaError('maxExactRetries must be a nonnegative safe integer');
+        if (config.snakeFormat !== undefined && config.snakeFormat !== 'hex' && config.snakeFormat !== 'uint8array')
+            throw new TLBSchemaError('snakeFormat must be hex or uint8array');
         const compiled = compileSchema(schema);
         this.typeMap = compiled.types;
         this.lastTypeName = compiled.lastTypeName;
@@ -381,7 +388,8 @@ export class TLBRuntime<T = ParsedCell> {
         try {
             return this.decodeRoot(data, options);
         } catch (error) {
-            if (error instanceof DecodeLimitError || error instanceof RangeError) return { success: false, error };
+            if (error instanceof BinarySnakeError || error instanceof DecodeLimitError || error instanceof RangeError)
+                return { success: false, error };
             throw error;
         } finally {
             this.exactRetriesLeft = previous;
@@ -468,7 +476,8 @@ export class TLBRuntime<T = ParsedCell> {
         try {
             return this.runDecode(this.deserializeType(type, slice, [], undefined, context));
         } catch (error) {
-            if (error instanceof DecodeLimitError || error instanceof RangeError) return { success: false, error };
+            if (error instanceof BinarySnakeError || error instanceof DecodeLimitError || error instanceof RangeError)
+                return { success: false, error };
             throw error;
         }
     }
@@ -508,6 +517,7 @@ export class TLBRuntime<T = ParsedCell> {
         const stack: DecodeFrame<T>[] = [];
         const limit = this.config.maxDecodeDepth ?? 4096;
         const initialDepth = this.activeDecodeFrames;
+        const initialPath = this.fieldPath;
         try {
             this.activeDecodeFrames++;
             if (this.activeDecodeFrames > limit) throw new DecodeLimitError(`Maximum decode depth (${limit}) exceeded`);
@@ -534,6 +544,7 @@ export class TLBRuntime<T = ParsedCell> {
             return step.value;
         } finally {
             this.activeDecodeFrames = initialDepth;
+            this.fieldPath = initialPath;
         }
     }
 
@@ -658,7 +669,7 @@ export class TLBRuntime<T = ParsedCell> {
                     recordFailure(result.error);
                 }
             } catch (e) {
-                if (e instanceof DecodeLimitError || e instanceof RangeError) throw e;
+                if (e instanceof BinarySnakeError || e instanceof DecodeLimitError || e instanceof RangeError) throw e;
                 // Try next constructor on failure
                 if (e instanceof Error) {
                     recordFailure(e);
@@ -2549,16 +2560,22 @@ export class TLBRuntime<T = ParsedCell> {
         reservedRefs?: number,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ): DecodeFrame<T, any> {
-        const value = yield* this.deserializeFieldType(
-            field.fieldType,
-            slice,
-            variables,
-            ctxConstructor,
-            ctxArgs,
-            context,
-            reservedRefs,
-        );
-
+        const parent = this.fieldPath;
+        this.fieldPath = (parent || ctxConstructor.tlbType) + '.' + (field.name ?? '_');
+        let value;
+        try {
+            value = yield* this.deserializeFieldType(
+                field.fieldType,
+                slice,
+                variables,
+                ctxConstructor,
+                ctxArgs,
+                context,
+                reservedRefs,
+            );
+        } finally {
+            this.fieldPath = parent;
+        }
         if (
             field.name &&
             (field.fieldType.kind === 'TLBNumberType' ||
@@ -2827,6 +2844,13 @@ export class TLBRuntime<T = ParsedCell> {
                     return readAddress(slice, fieldType.name);
                 }
 
+                if (fieldType.binarySnake)
+                    return new BinaryField(
+                        fieldType.binarySnake,
+                        this.fieldPath,
+                        evaluator,
+                        this.config.maxSnakeDepth,
+                    ).read(slice, this.config.snakeFormat);
                 if (fieldType.name === 'SnakeString') {
                     return readSnakeString(slice, this.config.maxSnakeDepth ?? Infinity);
                 }
@@ -3248,6 +3272,13 @@ export class TLBRuntime<T = ParsedCell> {
             case 'TLBRefType': {
                 // Cell reference: ^Type (where Type can be Cell or a user type name)
                 if (slice.remainingRefs === 0) {
+                    if (fieldType.value.kind === 'TLBNamedType' && fieldType.value.binarySnake)
+                        new BinaryField(
+                            fieldType.value.binarySnake,
+                            this.fieldPath,
+                            evaluator,
+                            this.config.maxSnakeDepth,
+                        ).missingReference();
                     throw new ConstructorMismatch('No more references available for TLBRefType');
                 }
                 const ref = slice.loadRef();
@@ -3304,17 +3335,23 @@ export class TLBRuntime<T = ParsedCell> {
                 const times = evaluator.evaluate(fieldType.times);
                 const result = [];
                 for (let i = 0; i < times; i++) {
-                    result.push(
-                        yield* this.deserializeFieldType(
-                            fieldType.value,
-                            slice,
-                            variables,
-                            ctxConstructor,
-                            ctxArgs,
-                            context,
-                            i + 1 === times ? reservedRefs : undefined,
-                        ),
-                    );
+                    const parent = this.fieldPath;
+                    this.fieldPath += '[' + i + ']';
+                    try {
+                        result.push(
+                            yield* this.deserializeFieldType(
+                                fieldType.value,
+                                slice,
+                                variables,
+                                ctxConstructor,
+                                ctxArgs,
+                                context,
+                                i + 1 === times ? reservedRefs : undefined,
+                            ),
+                        );
+                    } finally {
+                        this.fieldPath = parent;
+                    }
                 }
                 return result;
             }
@@ -3566,8 +3603,16 @@ export class TLBRuntime<T = ParsedCell> {
                 ) {
                     fieldValue = data.anon0;
                 }
-                if (fieldValue === undefined) throw new TLBDataError(`Missing required field ${name} in ${type.name}`);
-                this.serializeField({ ...field, fieldType }, fieldValue, target, variables, typeParams);
+                const parent = this.fieldPath;
+                this.fieldPath = (parent || type.name) + '.' + name;
+                try {
+                    const inner = fieldType.kind === 'TLBRefType' ? fieldType.value : fieldType;
+                    if (fieldValue === undefined && !(inner.kind === 'TLBNamedType' && inner.binarySnake))
+                        throw new TLBDataError(`Missing required field ${name} in ${type.name}`);
+                    this.serializeField({ ...field, fieldType }, fieldValue, target, variables, typeParams);
+                } finally {
+                    this.fieldPath = parent;
+                }
                 this.solveConstraints(constructor.constraints, variables);
             }
         };
@@ -4387,6 +4432,13 @@ export class TLBRuntime<T = ParsedCell> {
             }
 
             case 'TLBNamedType': {
+                if (fieldType.binarySnake) {
+                    new BinaryField(fieldType.binarySnake, this.fieldPath, evaluator, this.config.maxSnakeDepth).write(
+                        value,
+                        builder,
+                    );
+                    break;
+                }
                 if (fieldType.name === 'SnakeString') {
                     if (typeof value !== 'string') throw new TLBDataError('SnakeString requires a string');
                     writeSnakeString(value, builder, this.config.maxSnakeDepth ?? Infinity);
@@ -4718,6 +4770,13 @@ export class TLBRuntime<T = ParsedCell> {
                     break;
                 }
 
+                if (!builder.availableRefs && fieldType.value.kind === 'TLBNamedType' && fieldType.value.binarySnake)
+                    new BinaryField(
+                        fieldType.value.binarySnake,
+                        this.fieldPath,
+                        evaluator,
+                        this.config.maxSnakeDepth,
+                    ).missingSlot();
                 // Otherwise, serialize the inner type to a nested cell and store as ref
                 const nestedBuilder = beginCell();
                 this.serializeFieldType(fieldType.value, value, nestedBuilder, variables, typeParams);
@@ -4750,7 +4809,13 @@ export class TLBRuntime<T = ParsedCell> {
             case 'TLBMultipleType': {
                 const times = evaluator.evaluate(fieldType.times);
                 for (let i = 0; i < times; i++) {
-                    this.serializeFieldType(fieldType.value, value[i], builder, variables);
+                    const parent = this.fieldPath;
+                    this.fieldPath += '[' + i + ']';
+                    try {
+                        this.serializeFieldType(fieldType.value, value[i], builder, variables, typeParams);
+                    } finally {
+                        this.fieldPath = parent;
+                    }
                 }
                 break;
             }

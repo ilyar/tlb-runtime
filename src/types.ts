@@ -70,6 +70,7 @@ export interface TLBBitsType {
 
 export interface TLBNamedType {
     kind: 'TLBNamedType';
+    binarySnake?: { kind: 'SnakeData' } | { kind: 'SnakeBytes'; length: TLBMathExpr };
     name: string;
     arguments: TLBFieldType[];
 }

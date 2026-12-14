@@ -9,7 +9,18 @@ export interface TypeExportOptions {
     args?: readonly number[];
 }
 
+export type SnakeAnnotation = { placement: 'inline' | 'ref' } & (
+    | { kind: 'SnakeString' }
+    | { kind: 'SnakeData'; unit: 'bytes' }
+    | { kind: 'SnakeBytes'; unit: 'bytes'; length: number | TLBMathExpr }
+);
+
+function referenced(type: ResolvedFieldType): ResolvedFieldType {
+    return type.kind === 'snake' ? { ...type, annotation: { ...type.annotation, placement: 'ref' } } : type;
+}
+
 export type ResolvedFieldType =
+    | { kind: 'snake'; annotation: SnakeAnnotation; binary: boolean }
     | { kind: 'number'; min?: number; max?: number }
     | { kind: 'bigint'; signed: boolean; bitWidth?: number; min?: number; max?: number }
     | { kind: 'boolean'; value?: boolean }
@@ -173,6 +184,7 @@ export function resolveTypeGraph(
     lastTypeName?: string,
     options: TypeExportOptions = {},
     autoText = true,
+    snakeFormat: 'hex' | 'uint8array' = 'hex',
 ): ResolvedTypeGraph {
     const { rootType, args } = options;
     if (args && rootType === undefined) throw new TLBDataError('Type arguments require a root type');
@@ -242,7 +254,7 @@ export function resolveTypeGraph(
                 if (f.kind === 'TLBNamedType' && bindings.has(f.name)) return bindings.get(f.name)!;
                 if (f.kind === 'TLBRefType' || f.kind === 'TLBCellInsideType') {
                     const inner = argument(f.value, false);
-                    return { label: '^' + inner.label, type: inner.type };
+                    return { label: '^' + inner.label, type: referenced(inner.type) };
                 }
                 const expression =
                     f.kind === 'TLBExprMathType'
@@ -262,7 +274,25 @@ export function resolveTypeGraph(
                     case 'TLBNamedType': {
                         const bound = bindings.get(f.name);
                         if (bound) return bound.type;
-                        if (f.name === 'SnakeString') return { kind: 'string' };
+                        if (f.name === 'SnakeString')
+                            return {
+                                kind: 'snake',
+                                binary: false,
+                                annotation: { kind: 'SnakeString', placement: 'inline' },
+                            };
+                        if (f.binarySnake) {
+                            const snake = f.binarySnake;
+                            const annotation: SnakeAnnotation =
+                                snake.kind === 'SnakeData'
+                                    ? { kind: snake.kind, placement: 'inline', unit: 'bytes' }
+                                    : {
+                                          kind: snake.kind,
+                                          placement: 'inline',
+                                          unit: 'bytes',
+                                          length: nat(snake.length) ?? snake.length,
+                                      };
+                            return { kind: 'snake', annotation, binary: snakeFormat === 'uint8array' };
+                        }
                         if (f.name === 'Cell' || f.name === 'Any') return { kind: 'cell' };
                         if (f.name === 'Bool') return { kind: 'boolean' };
                         if (/^MsgAddress(Int|Ext)?$/.test(f.name))
@@ -306,6 +336,7 @@ export function resolveTypeGraph(
                     }
                     case 'TLBRefType':
                     case 'TLBCellInsideType':
+                        return referenced(resolve(f.value));
                     case 'TLBConditionalType':
                     case 'TLBCondType':
                         return resolve(f.value);

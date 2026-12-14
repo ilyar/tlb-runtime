@@ -59,6 +59,33 @@ if (unpack.success) {
 // { unpack: { kind: 'Foo', x: 42 } }
 ```
 
+### Read and write byte chains
+
+Use `SnakeData` for an attachment of unknown length or `SnakeBytes N` for exactly N bytes, including zero
+
+```ts
+import { runtimeBy } from '@ton-community/tlb-runtime';
+
+const schema = '_ n:uint16 data:^(SnakeBytes (n + 1)) = Packet;';
+const runtime = runtimeBy(schema, { snakeFormat: 'uint8array' });
+const cell = runtime.encodeCell({ kind: 'Packet', n: 2, data: '00FF80' });
+const packet = runtime.decodeCell(cell, { exact: true }); // data is Uint8Array [0, 255, 128]
+```
+
+By default both types decode to lowercase hex without a prefix, and both modes accept pairs of hex digits in either case or a Uint8Array, including Buffer and subarray views
+
+An inline snake consumes the current cell tail, so put it last or use a reference such as `data:^SnakeData` or `data:^(SnakeBytes 32)`. Explicit declarations of either name take precedence throughout the schema
+
+- `SnakeData` accepts short or empty fragments and at most one continuation per cell. Encoding fills the available whole bytes in the first cell, then up to 127 bytes per cell. Keep the original BoC if its exact boundaries or hash matter
+- `SnakeBytes N` requires 127 bytes per non-final cell and the remaining bytes in the last cell. The first fragment must fit at the current bit offset. A referenced empty value uses one empty cell. Supply the length through a constant, an earlier numeric field or a bound natural parameter
+- `SnakeString` decodes UTF-8 after joining the fragments
+
+`maxSnakeDepth` counts cells per field including its first cell. Binary chains default to 1000 cells and text has no default limit. Each visit to a shared chain counts separately, so applications handling untrusted schemas should bound total work and memory
+
+A read beyond the limit raises `DecodeLimitError`. Invalid data and write limits raise `TLBDataError`. For binary fields, inspect `details.reason`, `path` and `type`, with a one-based `cellIndex` for fragment errors and `expected`, `actual` and `unit` for numeric checks
+
+Import `@ton-community/tlb-runtime/type-export.js` in Node.js ESM to generate TypeScript for the configured format and JSON Schema for hex strings. Convert byte arrays to hex before JSON serialization. The `x-tlb-snake` annotation on a value or array item gives its `kind` and `placement` (`inline` or `ref`), plus `unit: "bytes"` for binary data and a number or `TLBMathExpr` in `length` for SnakeBytes
+
 ### Import a Tolk ABI cell layout
 
 The optional converter accepts compiler ABI 1.0 and produces TL-B declarations for supported cell layouts
