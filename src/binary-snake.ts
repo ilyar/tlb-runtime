@@ -61,8 +61,22 @@ export class BinaryField {
         throw new BinarySnakeError(message, details);
     }
 
-    missingReference(): never {
-        this.fail('reference_count', 1, 0, 'refs');
+    private nextSlice(parent: Slice, cellIndex: number): Slice {
+        if (!parent.remainingRefs) this.fail('reference_count', 1, 0, 'refs');
+        const cell = parent.loadRef();
+        if (cell.isExotic) {
+            throw new BinarySnakeError(this.path + ': exotic cell at fragment ' + cellIndex, {
+                path: this.path,
+                type: this.snake.kind,
+                reason: 'exotic_cell',
+                cellIndex,
+            });
+        }
+        return cell.beginParse();
+    }
+
+    readReference(parent: Slice, format?: 'hex' | 'uint8array'): string | Uint8Array {
+        return this.read(this.nextSlice(parent, 1), format);
     }
 
     missingSlot(): never {
@@ -91,7 +105,7 @@ export class BinaryField {
             chunks.push(slice.loadBuffer(bytes));
             if (!refs) break;
             if (index >= this.limit) this.fail('depth_limit', this.limit, index + 1, 'cells', index + 1);
-            slice = slice.loadRef().beginParse();
+            slice = this.nextSlice(slice, index + 1);
         }
         if (format === 'hex') return Buffer.concat(chunks).toString('hex');
         const result = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));

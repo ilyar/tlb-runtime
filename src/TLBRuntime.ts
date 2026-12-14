@@ -3271,14 +3271,16 @@ export class TLBRuntime<T = ParsedCell> {
 
             case 'TLBRefType': {
                 // Cell reference: ^Type (where Type can be Cell or a user type name)
+                if (fieldType.value.kind === 'TLBNamedType' && fieldType.value.binarySnake) {
+                    const field = new BinaryField(
+                        fieldType.value.binarySnake,
+                        this.fieldPath,
+                        evaluator,
+                        this.config.maxSnakeDepth,
+                    );
+                    return field.readReference(slice, this.config.snakeFormat);
+                }
                 if (slice.remainingRefs === 0) {
-                    if (fieldType.value.kind === 'TLBNamedType' && fieldType.value.binarySnake)
-                        new BinaryField(
-                            fieldType.value.binarySnake,
-                            this.fieldPath,
-                            evaluator,
-                            this.config.maxSnakeDepth,
-                        ).missingReference();
                     throw new ConstructorMismatch('No more references available for TLBRefType');
                 }
                 const ref = slice.loadRef();

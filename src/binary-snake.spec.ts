@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import { beginCell, Cell } from '@ton/core';
 import Ajv from 'ajv';
+import Ajv8 from 'ajv8';
 
 import './type-export';
 import { DecodeLimitError, runtimeBy, TLBDataError, TLBSchemaError } from './index';
@@ -453,4 +454,40 @@ it('preserves canonical layout for repeated references and an empty inline tail'
     expect(c.bits.length).toBe(0);
     expect(c.refs).toHaveLength(2);
     expect(rt.decodeCell(c, { exact: true })).toEqual(data);
+});
+
+const library = beginCell().storeUint(2, 8).storeUint(0, 256).endCell({ exotic: true });
+
+it.each([true, false])('reports exotic binary fragments with exact=%s', (exact) => {
+    const chain = beginCell().storeBuffer(Buffer.alloc(127)).storeRef(library).endCell();
+    for (const [index, child] of [library, chain].entries()) {
+        for (const type of ['SnakeData', 'SnakeBytes']) {
+            const field = type === 'SnakeData' ? type : '(SnakeBytes ' + (index ? 160 : 33) + ')';
+            const runtime = runtimeBy(message(field));
+            expect(failure(() => runtime.decodeCell(wrap(child), { exact }))).toEqual({
+                path: 'Message.data',
+                type,
+                reason: 'exotic_cell',
+                cellIndex: index + 1,
+            });
+        }
+    }
+});
+
+it('preserves an opaque exotic reference', () => {
+    const runtime = runtimeBy(message('Cell'));
+    const cell = wrap(library);
+    const decoded = runtime.decodeCell(cell, { exact: true });
+    expect(decoded.data).toBe(library);
+    expect(runtime.encodeCell(decoded).equals(cell)).toBe(true);
+});
+
+it('validates a single byte with strict Ajv 8 and registered TL-B annotations', () => {
+    const ajv = new Ajv8({ strict: true });
+    for (const keyword of ['x-tlb-snake', 'x-tlb-type']) ajv.addKeyword({ keyword, valid: true });
+    const validate = ajv.compile(runtimeBy(message('(SnakeBytes 1)')).toJSONSchema());
+    expect(validate(input('FF'))).toBe(true);
+    for (const data of ['f', 'abcd', 'gg', 'ff\n']) expect(validate(input(data))).toBe(false);
+    const mixed = runtimeBy('_ hash:uint256 data:^SnakeData = Mixed;');
+    expect(ajv.compile(mixed.toJSONSchema())({ kind: 'Mixed', hash: '1', data: 'FF' })).toBe(true);
 });

@@ -86,6 +86,26 @@ A read beyond the limit raises `DecodeLimitError`. Invalid data and write limits
 
 Import `@ton-community/tlb-runtime/type-export.js` in Node.js ESM to generate TypeScript for the configured format and JSON Schema for hex strings. Convert byte arrays to hex before JSON serialization. The `x-tlb-snake` annotation on a value or array item gives its `kind` and `placement` (`inline` or `ref`), plus `unit: "bytes"` for binary data and a number or `TLBMathExpr` in `length` for SnakeBytes
 
+An exotic cell in a binary chain raises `TLBDataError` with `details.reason` set to `exotic_cell` and the fragment number in `details.cellIndex`. Use `^Cell` to keep a reference opaque
+
+Register the runtime annotations before compiling the schema in strict Ajv 8. The standard keywords `pattern`, `minLength` and `maxLength` validate the hex value and its fixed size
+
+```ts
+import Ajv from 'ajv';
+import { runtimeBy } from '@ton-community/tlb-runtime';
+import '@ton-community/tlb-runtime/type-export.js';
+
+const ajv = new Ajv({ strict: true });
+for (const keyword of ['x-tlb-snake', 'x-tlb-type']) {
+    ajv.addKeyword({ keyword, valid: true });
+}
+
+const schema = runtimeBy('_ data:^(SnakeBytes 1) = Message;').toJSONSchema();
+const validate = ajv.compile(schema);
+validate({ kind: 'Message', data: 'FF' }); // true
+validate({ kind: 'Message', data: 'abcd' }); // false
+```
+
 ### Import a Tolk ABI cell layout
 
 The optional converter accepts compiler ABI 1.0 and produces TL-B declarations for supported cell layouts
