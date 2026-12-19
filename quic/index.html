@@ -66,7 +66,10 @@ body {
     aside { grid-column: 2; grid-row: 1 / span 2; border: 1px solid var(--line); padding: 20px; border-radius: 10px; background: var(--panel); font-size: 14px }
     .download { display: block; text-align: center; padding: 11px 6px; border-radius: 6px; color: white; background: #096aaa; font-size: 16px; font-weight: 600 }
     .file { margin: 8px 0 18px; text-align: center; font: 12px/1.5 var(--mono); color: var(--muted) }
-    aside h2 { font: 13px var(--mono); margin-top: 18px }
+    aside h2 { font-size: 17px }
+    aside h2:not(:first-child) { margin-top: 20px }
+    aside .download { margin-top: 14px }
+    aside .checksum { font: 13px var(--mono) }
     ol { padding-left: 1.35em }
     li { margin-top: 14px; padding-left: 5px }
     li::marker { font: 14px var(--mono); color: var(--focus) }
@@ -100,31 +103,45 @@ body {
     <div class="label">Developer preview</div>
     <h1>TON Flow: direct QUIC in Chrome</h1>
     <p class="intro">TON Flow connects to TON mainnet peers over QUIC and decodes blocks in your browser</p>
-    <p class="intro">Direct UDP access requires a Chrome <a href="https://developer.chrome.com/docs/iwa/direct-sockets">Isolated Web App</a> (IWA)</p>
+    <p class="intro">The <a href="https://developer.chrome.com/docs/iwa/introduction">Isolated Web App</a> uses <a href="https://developer.chrome.com/docs/iwa/direct-sockets">Direct Sockets</a> for UDP access</p>
     <div class="layout">
-      <aside aria-label="Signed web bundle">
-        <a class="download" href="./ton-flow.swbn" download="ton-flow.swbn">Download TON Flow</a>
-        <p class="file">ton-flow.swbn · 458.8 KiB</p>
-        <p>Tested on Chrome 159 for Linux</p>
-        <p>Only install bundles you trust</p>
-        <h2>SHA-256</h2>
-        <div class="field"><code>4f6c3c9237f81a0fbc16051ceb25bc6a3a9e0ca020001519e0633e1b202c112e</code><button type="button" aria-label="Copy SHA-256">Copy</button></div>
-        <p class="note">If Chrome lacks the install option or your network blocks UDP, use the <a href="../">web demo over HTTPS</a></p>
-      </aside>
       <section>
-        <h2>Install in a separate Chrome profile</h2>
+        <h2>Install from a URL in Chrome 159 on Linux</h2>
+        <p>Use a separate Chrome profile and only install apps you trust</p>
+        <p class="note">Click a <code>chrome://</code> address to copy it, paste it into the address bar and press <code>Enter</code></p>
         <ol>
-          <li>Click the address to copy it, then paste it into the Chrome address bar and press <code>Enter</code>
+          <li>Set both flags to <code>Enabled</code>, then click <code>Relaunch</code> once
+            <a class="field" href="chrome://flags/#enable-isolated-web-apps" title="Copy IWA flag address"><code>chrome://flags/#enable-isolated-web-apps</code><span class="action" role="status">Copy</span></a>
             <a class="field" href="chrome://flags/#enable-isolated-web-app-dev-mode" title="Copy developer mode address"><code>chrome://flags/#enable-isolated-web-app-dev-mode</code><span class="action" role="status">Copy</span></a>
-            Select <code>Enabled</code> for this flag and relaunch Chrome
           </li>
-          <li>Copy the installer address and open it in the same profile
-            <a class="field" href="chrome://web-app-internals" title="Copy installer address"><code>chrome://web-app-internals</code><span class="action" role="status">Copy</span></a>
-            Choose <a href="https://developer.chrome.com/docs/iwa/introduction">Install IWA from Signed Web Bundle</a> and select <code>ton-flow.swbn</code>
+          <li id="installer">Open the Isolated Web App Developer Tool
+            <a class="field" href="chrome://iwa-dev/" title="Copy installer address"><code>chrome://iwa-dev/</code><span class="action" role="status">Copy</span></a>
+            Click <code>Install</code> and select the <code>Update Manifest</code> tab
           </li>
-          <li>Launch TON Flow and look for <code>TON · QUIC</code> and a changing block number</li>
+          <li id="manifest">Copy this link and paste it into the <code>Update Manifest URL</code> field
+            <a class="field" href="./update.json" title="Copy update manifest URL"><code>update.json</code><span class="action" role="status">Copy</span></a>
+            Click <code>Fetch</code>, check that version <code>1.0.0</code> appears, then click <code>Install</code>
+          </li>
+          <li>Open Chrome Apps and click <code>TON Flow</code>
+            <a class="field" href="chrome://apps/" title="Copy Chrome Apps address"><code>chrome://apps/</code><span class="action" role="status">Copy</span></a>
+            Look for <code>TON · QUIC</code> and a changing block number
+          </li>
         </ol>
       </section>
+      <aside aria-label="Installation help">
+        <h2>Stuck on Installing…</h2>
+        <p>The <code>Signed Bundle</code> tab waits for a file picker, which may be behind Chrome</p>
+        <p>Press <code>Alt+Tab</code> to find it or open the <a href="#installer">developer tool</a> in a new tab and use <a href="#manifest">Update Manifest</a></p>
+        <h2>Missing the Install button?</h2>
+        <p>If you see a diagnostic report, open the <a href="#installer">developer tool</a> and check that <code>Developer mode</code> is on</p>
+        <p>If Chrome blocks installation or your network blocks UDP, use the <a href="../">web demo over HTTPS</a></p>
+        <h2>Install from a file</h2>
+        <p>In the developer tool, click <code>Install</code>, select <code>Signed Bundle</code>, click <code>Install</code> again and choose the downloaded file</p>
+        <a class="download" href="./ton-flow.swbn" download="ton-flow.swbn">Download TON Flow</a>
+        <p class="file">ton-flow.swbn · 458.8 KiB</p>
+        <h2 class="checksum">SHA-256</h2>
+        <div class="field"><code>4f6c3c9237f81a0fbc16051ceb25bc6a3a9e0ca020001519e0633e1b202c112e</code><button type="button" aria-label="Copy SHA-256">Copy</button></div>
+      </aside>
       <section>
         <h2>Follow the latest blocks</h2>
         <p>TON Flow starts from the masterchain block ID saved in the bundle</p>
@@ -137,6 +154,7 @@ body {
   <script>
     for (const field of document.querySelectorAll('.field')) {
       const code = field.querySelector('code')
+      if (field.matches('a')) code.textContent = field.href
       const button = field.querySelector('button, .action')
       let timer
       const target = field.matches('a') ? field : button
