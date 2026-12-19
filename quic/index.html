@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1c1d1c" media="(prefers-color-scheme: dark)">
   <title>TON Flow: direct QUIC in Chrome</title>
-  <meta name="description" content="Install TON Flow in Chrome and read mainnet blocks directly from TON peers over QUIC">
+  <meta name="description" content="Install TON Flow in Chrome to read mainnet blocks directly from TON peers over QUIC">
   <link rel="icon" href="../icon.svg">
   <style>
     /* Adapted from ilyar/tlb public/style.css, see public/tlb-license.txt */
@@ -43,123 +44,132 @@ body {
 }
 
     * { box-sizing: border-box }
-    body { font: 16px/1.5 system-ui,sans-serif }
-    header,main { width: min(92%, 980px); margin: auto }
-    header,.brand,.field { display: flex; align-items: center }
-    header { justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 14px }
-    .brand { gap: 9px; color: var(--text); font-weight: 650; font-size: 23px; letter-spacing: -.04em }
-    a { color: var(--focus); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px }
-    header a,.download { text-decoration: none }
-    a:hover { text-decoration: underline }
-    :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px }
-    main { padding: clamp(24px, 5vh, 52px) 0 }
-    h1,h2,p,ol { margin: 0 }
-    h1 { font-size: clamp(30px, 4vw, 42px); line-height: 1.15; letter-spacing: -.045em; margin: 8px 0 14px; text-wrap: balance }
-    h2 { font-size: 20px; letter-spacing: -.025em; line-height: 1.3 }
-    p { margin-top: 10px }
-    .intro { max-width: 720px; text-wrap: pretty }
-    .label,code { font: 13px/1.5 var(--mono) }
-    .label { color: var(--number) }
-    code { color: var(--text); overflow-wrap: anywhere }
-    li > code, p > code { white-space: nowrap }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 28px 44px; margin-top: 32px; align-items: start }
-    aside { grid-column: 2; grid-row: 1 / span 2; border: 1px solid var(--line); padding: 20px; border-radius: 10px; background: var(--panel); font-size: 14px }
-    .download { display: block; text-align: center; padding: 11px 6px; border-radius: 6px; color: white; background: #096aaa; font-size: 16px; font-weight: 600 }
-    .file { margin: 8px 0 18px; text-align: center; font: 12px/1.5 var(--mono); color: var(--muted) }
-    aside h2 { font-size: 17px }
-    aside h2:not(:first-child) { margin-top: 20px }
-    aside .download { margin-top: 14px }
-    aside .checksum { font: 13px var(--mono) }
-    ol { padding-left: 1.35em }
-    li { margin-top: 14px; padding-left: 5px }
-    li::marker { font: 14px var(--mono); color: var(--focus) }
-    .field { justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--code) }
+    body { font: 15px/1.4 system-ui, sans-serif }
+    header, main { width: min(94%, 1080px); margin: auto }
+    header, .brand, .field, .label, aside { display: flex; align-items: center }
+    header, .field, .label { justify-content: space-between }
+    header { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px }
+    .brand { gap: 9px; color: var(--text); font-weight: 650; font-size: 22px; letter-spacing: -.04em }
+    a { color: var(--focus); text-underline-offset: 3px }
+    header a, .field { text-decoration: none }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
+    main { padding: clamp(14px, 3vh, 30px) 0 }
+    h1, h2, p { margin: 0 }
+    h1 { font-size: clamp(27px, 3vw, 36px); letter-spacing: -.045em; line-height: 1.15 }
+    h2 { font-size: 20px; letter-spacing: -.025em }
+    h2 span { color: var(--focus); font: 16px var(--mono); margin-right: 6px }
+    p { margin-top: 6px }
+    .intro, .note, aside { color: var(--muted); font-size: 14px }
+    code, kbd { font: 13px/1.4 var(--mono); color: var(--text); overflow-wrap: anywhere }
+    .layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 18px 0 12px }
+    section { border: 1px solid var(--line); border-radius: 10px; padding: 18px; background: var(--panel); min-width: 0 }
+    .label { font-size: 14px; margin-top: 12px }
+    .field { gap: 6px; padding: 5px 5px 5px 10px; margin: 5px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--code) }
     .field code { user-select: all; min-width: 0 }
-    a.field { cursor: pointer; text-decoration: none }
-    a.field code { color: var(--focus); text-decoration: underline; text-underline-offset: 3px }
-    a.field:hover { border-color: var(--focus) }
-    a.field .action, button { font: 13px system-ui,sans-serif; padding: 7px 10px; border: 0; border-radius: 4px; color: var(--focus); background: var(--wash); cursor: pointer }
+    a.field code { color: var(--focus) }
+    a.field:hover, .field:focus-within { border-color: var(--focus) }
+    .action, button { font: 13px system-ui, sans-serif; padding: 6px 10px; border: 0; border-radius: 4px; color: var(--focus); background: var(--wash); cursor: pointer }
     a.field:hover .action, button:hover { background: var(--tint) }
-    aside .field { flex-wrap: wrap; padding: 10px }
-    aside code { font-size: 12px }
-    .note { color: var(--muted); font-size: 14px }
-    @media (max-width: 880px) {
-      header,main { max-width: 650px }
-      .layout { display: flex; flex-direction: column; gap: 24px; margin-top: 22px }
-      aside,section { width: 100% }
-      aside { padding: 16px }
-      .brand { font-size: 20px }
-      .file { margin-bottom: 10px }
-      aside .field { flex-wrap: nowrap; padding: 8px }
+    #manifest .field { border-color: var(--focus) }
+    #manifest .action { background: #096aaa; color: #fff }
+    #manifest, .check { margin-top: 14px }
+    .check { border-top: 1px solid var(--line); padding-top: 10px; font-size: 14px }
+    .check .field { display: inline-flex; gap: 10px; margin: 0 0 0 8px; padding: 0; background: none; border: 0 }
+    .check .action { padding: 3px 7px }
+    .check a code { text-decoration: underline }
+    .check p, output { font-size: 13px }
+    output { color: var(--muted) }
+    output[data-on] { color: var(--success) }
+    .flag:has([data-on]) .field { background: var(--success-tint); border-color: var(--success) }
+    .launch { margin-top: 14px }
+    aside { gap: 16px; flex-wrap: wrap }
+    aside .field { margin-left: auto; min-width: 0 }
+    aside .field code { font-size: 12px }
+    .note { font-size: 13px }
+    @media (max-height: 740px) and (min-width: 821px) {
+      main, section { padding-block: 12px }
+      header { padding: 7px 0 }
+      .layout { margin: 10px 0 6px }
+      .label, .check, .launch, #manifest { margin-top: 8px }
+    }
+    @media (min-width: 821px) and (max-width: 1030px) {
+      section { padding: 12px }
+      .field code { font-size: 12px }
+      aside { gap: 8px; flex-wrap: nowrap }
+      aside .field { flex: 1 }
+      aside a { white-space: nowrap }
+    }
+    @media (max-width: 820px) {
+      header, main { width: min(92%, 620px) }
+      .layout { grid-template-columns: minmax(0, 1fr) }
+      aside { gap: 5px 10px }
+      aside .field { width: 100% }
+      section { padding: 13px }
+      .check .field { margin-left: 0 }
+      .check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px }
+      .check p, .check output { width: 100% }
+      .field code { font-size: 12px }
+      .brand { font-size: 19px }
     }
   </style>
 </head>
 <body>
   <header>
-    <a class="brand" href="../"><img src="../icon.svg" width="28" height="28" alt="">TON Flow</a>
-    <a href="../">← Live dashboard</a>
+    <a class="brand" href="../"><img src="../icon.svg" width="26" height="26" alt="">TON Flow</a>
+    <a href="../">Live dashboard ↗</a>
   </header>
   <main>
-    <div class="label">Developer preview</div>
-    <h1>TON Flow: direct QUIC in Chrome</h1>
-    <p class="intro">TON Flow connects to TON mainnet peers over QUIC and decodes blocks in your browser</p>
-    <p class="intro">The <a href="https://developer.chrome.com/docs/iwa/introduction">Isolated Web App</a> uses <a href="https://developer.chrome.com/docs/iwa/direct-sockets">Direct Sockets</a> for UDP access</p>
+    <h1>Direct QUIC in Chrome</h1>
+    <p>Read TON mainnet blocks directly from peers with an <a href="https://developer.chrome.com/docs/iwa/introduction">Isolated Web App</a></p>
+    <p class="intro">Tested on Chrome 159 for Linux · Click a <code>chrome://</code> address to copy it, then paste it into a new tab and press <kbd>Enter</kbd></p>
     <div class="layout">
       <section>
-        <h2>Install from a URL in Chrome 159 on Linux</h2>
-        <p>Use a separate Chrome profile and only install apps you trust</p>
-        <p class="note">Click a <code>chrome://</code> address to copy it, paste it into the address bar and press <code>Enter</code></p>
-        <ol>
-          <li>Set both flags to <code>Enabled</code>, then click <code>Relaunch</code> once
-            <a class="field" href="chrome://flags/#enable-isolated-web-apps" title="Copy IWA flag address"><code>chrome://flags/#enable-isolated-web-apps</code><span class="action" role="status">Copy</span></a>
-            <a class="field" href="chrome://flags/#enable-isolated-web-app-dev-mode" title="Copy developer mode address"><code>chrome://flags/#enable-isolated-web-app-dev-mode</code><span class="action" role="status">Copy</span></a>
-          </li>
-          <li id="installer">Open the Isolated Web App Developer Tool
-            <a class="field" href="chrome://iwa-dev/" title="Copy installer address"><code>chrome://iwa-dev/</code><span class="action" role="status">Copy</span></a>
-            Click <code>Install</code> and select the <code>Update Manifest</code> tab
-          </li>
-          <li id="manifest">Copy this link and paste it into the <code>Update Manifest URL</code> field
-            <a class="field" href="./update.json" title="Copy update manifest URL"><code>update.json</code><span class="action" role="status">Copy</span></a>
-            Click <code>Fetch</code>, check that version <code>1.0.0</code> appears, then click <code>Install</code>
-          </li>
-          <li>Open Chrome Apps and click <code>TON Flow</code>
-            <a class="field" href="chrome://apps/" title="Copy Chrome Apps address"><code>chrome://apps/</code><span class="action" role="status">Copy</span></a>
-            Look for <code>TON · QUIC</code> and a changing block number
-          </li>
-        </ol>
+        <h2><span>01</span> Enable both flags</h2>
+        <p>Set both to <code>Enabled</code>, then click <code>Relaunch</code> once</p>
+        <div class="flag" data-feature="IsolatedWebApps">
+          <div class="label">Isolated Web Apps <output></output></div>
+          <a class="field" href="chrome://flags/#enable-isolated-web-apps"><code>chrome://flags/#enable-isolated-web-apps</code><span class="action" role="status">Copy</span></a>
+        </div>
+        <div class="flag" data-feature="IsolatedWebAppDevMode">
+          <div class="label">Developer mode <output></output></div>
+          <a class="field" href="chrome://flags/#enable-isolated-web-app-dev-mode"><code>chrome://flags/#enable-isolated-web-app-dev-mode</code><span class="action" role="status">Copy</span></a>
+        </div>
+        <div class="check">
+          Optional flag check
+          <a class="field" href="chrome://version/"><code>chrome://version/</code><span class="action" role="status">Copy</span></a>
+          <p>Copy that page with <kbd>Ctrl+A</kbd> and <kbd>Ctrl+C</kbd>, then press <kbd>Ctrl+V</kbd> here</p>
+          <output id="result">Checked locally · No text saved or sent</output>
+        </div>
       </section>
-      <aside aria-label="Installation help">
-        <h2>Stuck on Installing…</h2>
-        <p>The <code>Signed Bundle</code> tab waits for a file picker, which may be behind Chrome</p>
-        <p>Press <code>Alt+Tab</code> to find it or open the <a href="#installer">developer tool</a> in a new tab and use <a href="#manifest">Update Manifest</a></p>
-        <h2>Missing the Install button?</h2>
-        <p>If you see a diagnostic report, open the <a href="#installer">developer tool</a> and check that <code>Developer mode</code> is on</p>
-        <p>If Chrome blocks installation or your network blocks UDP, use the <a href="../">web demo over HTTPS</a></p>
-        <h2>Install from a file</h2>
-        <p>In the developer tool, click <code>Install</code>, select <code>Signed Bundle</code>, click <code>Install</code> again and choose the downloaded file</p>
-        <a class="download" href="./ton-flow.swbn" download="ton-flow.swbn">Download TON Flow</a>
-        <p class="file">ton-flow.swbn · 458.8 KiB</p>
-        <h2 class="checksum">SHA-256</h2>
-        <div class="field"><code>4f6c3c9237f81a0fbc16051ceb25bc6a3a9e0ca020001519e0633e1b202c112e</code><button type="button" aria-label="Copy SHA-256">Copy</button></div>
-      </aside>
       <section>
-        <h2>Follow the latest blocks</h2>
-        <p>TON Flow starts from the masterchain block ID saved in the bundle</p>
-        <p>If the app falls behind, select <code>Jump to live</code></p>
-        <p>TON Flow requests a recent block ID from <a href="https://docs.ton.org/api/v3/blockchain-data/get-blocks">TON Center</a> once and continues to download blocks from peers</p>
-        <p class="note">TON Flow checks block file hashes but does not verify validator consensus</p>
+        <h2><span>02</span> Install from a URL</h2>
+        <p>Open the developer tool, then choose <code>Install</code> → <code>Update Manifest</code></p>
+        <a class="field" href="chrome://iwa-dev/"><code>chrome://iwa-dev/</code><span class="action" role="status">Copy</span></a>
+        <div id="manifest">
+          Paste this link into <code>Update Manifest URL</code>
+          <a class="field" href="./app/update.json"><code>app/update.json</code><span class="action" role="status">Copy</span></a>
+          Click <code>Fetch</code>, select <code>1.1.0</code> and click <code>Install</code>
+        </div>
+        <p class="launch">Open Chrome Apps and click <code>TON Flow</code></p>
+        <a class="field" href="chrome://apps/"><code>chrome://apps/</code><span class="action" role="status">Copy</span></a>
+        <p class="note">Look for <code>TON · QUIC</code> and a changing block number</p>
       </section>
     </div>
+    <aside aria-label="Signed web bundle">
+      <a href="./app/ton-flow.swbn" download="ton-flow.swbn">Download TON Flow</a>
+      <span>v1.1.0 · 461.2 KiB</span>
+      <div class="field">SHA-256 <code>bc3868de05ee2029a82f9d6d2ec3c95e6822a741a221784aaf71491a3acbb860</code><button type="button" aria-label="Copy SHA-256">Copy</button></div>
+    </aside>
+    <p class="note">Only install apps you trust · If you have v1.0, install v1.1.0 separately to keep your old data</p>
   </main>
   <script>
     for (const field of document.querySelectorAll('.field')) {
       const code = field.querySelector('code')
-      if (field.matches('a')) code.textContent = field.href
       const button = field.querySelector('button, .action')
       let timer
       const target = field.matches('a') ? field : button
+      if (target === field) code.textContent = field.href
       target.addEventListener('click', async event => {
-        // Chrome blocks navigation to internal URLs from HTTPS pages.
         event.preventDefault()
         try {
           await navigator.clipboard.writeText(code.textContent)
@@ -172,6 +182,33 @@ body {
         timer = setTimeout(() => { button.textContent = 'Copy' }, 1800)
       })
     }
+    // A website cannot inspect Chrome's internal pages. Only read an explicit paste.
+    document.addEventListener('paste', event => {
+      event.preventDefault()
+      const text = event.clipboardData?.getData('text/plain') || ''
+      const enabled = new Set(), disabled = new Set()
+      const valid = /--(?:flag-switches-begin|(?:enable|disable)-features=)/.test(text)
+      for (const [, mode, list] of text.matchAll(/--(enable|disable)-features=([^\s"]+)/g)) {
+        const features = mode === 'enable' ? enabled : disabled
+        for (const token of list.split(',')) {
+          features.add(token.split(/[<:]/)[0])
+        }
+      }
+      let count = 0
+      for (const flag of document.querySelectorAll('[data-feature]')) {
+        const name = flag.dataset.feature
+        const on = enabled.has(name) && !disabled.has(name)
+        const status = flag.querySelector('output')
+        status.toggleAttribute('data-on', on)
+        status.textContent = !valid ? '' : on ? '✓ Enabled' : disabled.has(name) ? 'Disabled' : 'Not detected'
+        if (on) count++
+      }
+      const result = document.getElementById('result')
+      result.toggleAttribute('data-on', count === 2)
+      result.textContent = !valid ? 'Copy the Command Line row from chrome://version and paste it here'
+        : count === 2 ? 'Both flags enabled · Continue to step 2'
+        : count + ' of 2 flags detected · Enable both and relaunch Chrome'
+    })
   </script>
 </body>
 </html>
