@@ -72,8 +72,11 @@ body {
     li::marker { font: 14px var(--mono); color: var(--focus) }
     .field { justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--code) }
     .field code { user-select: all; min-width: 0 }
-    button { font: 13px system-ui,sans-serif; padding: 7px 10px; border: 0; border-radius: 4px; color: var(--focus); background: var(--wash); cursor: pointer }
-    button:hover { background: var(--tint) }
+    a.field { cursor: pointer; text-decoration: none }
+    a.field code { color: var(--focus); text-decoration: underline; text-underline-offset: 3px }
+    a.field:hover { border-color: var(--focus) }
+    a.field .action, button { font: 13px system-ui,sans-serif; padding: 7px 10px; border: 0; border-radius: 4px; color: var(--focus); background: var(--wash); cursor: pointer }
+    a.field:hover .action, button:hover { background: var(--tint) }
     aside .field { flex-wrap: wrap; padding: 10px }
     aside code { font-size: 12px }
     .note { color: var(--muted); font-size: 14px }
@@ -111,12 +114,12 @@ body {
       <section>
         <h2>Install in a separate Chrome profile</h2>
         <ol>
-          <li>Paste this address into Chrome
-            <div class="field"><code>chrome://flags/#enable-isolated-web-app-dev-mode</code><button type="button" aria-label="Copy developer mode address">Copy</button></div>
+          <li>Click the address to copy it, then paste it into the Chrome address bar and press <code>Enter</code>
+            <a class="field" href="chrome://flags/#enable-isolated-web-app-dev-mode" title="Copy developer mode address"><code>chrome://flags/#enable-isolated-web-app-dev-mode</code><span class="action" role="status">Copy</span></a>
             Select <code>Enabled</code> for this flag and relaunch Chrome
           </li>
-          <li>Open the app installer
-            <div class="field"><code>chrome://web-app-internals</code><button type="button" aria-label="Copy installer address">Copy</button></div>
+          <li>Copy the installer address and open it in the same profile
+            <a class="field" href="chrome://web-app-internals" title="Copy installer address"><code>chrome://web-app-internals</code><span class="action" role="status">Copy</span></a>
             Choose <a href="https://developer.chrome.com/docs/iwa/introduction">Install IWA from Signed Web Bundle</a> and select <code>ton-flow.swbn</code>
           </li>
           <li>Launch TON Flow and look for <code>TON · QUIC</code> and a changing block number</li>
@@ -132,10 +135,14 @@ body {
     </div>
   </main>
   <script>
-    for (const button of document.querySelectorAll('.field button')) {
-      const code = button.previousElementSibling
+    for (const field of document.querySelectorAll('.field')) {
+      const code = field.querySelector('code')
+      const button = field.querySelector('button, .action')
       let timer
-      button.addEventListener('click', async () => {
+      const target = field.matches('a') ? field : button
+      target.addEventListener('click', async event => {
+        // Chrome blocks navigation to internal URLs from HTTPS pages.
+        event.preventDefault()
         try {
           await navigator.clipboard.writeText(code.textContent)
           button.textContent = 'Copied'
