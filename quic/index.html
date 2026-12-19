@@ -7,21 +7,6 @@
   <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1c1d1c" media="(prefers-color-scheme: dark)">
   <title>TON Flow: direct QUIC in Chrome</title>
-  <script>
-    // Remember only the last guide view. It says nothing about installed apps.
-    const guideView = {
-      read() {
-        try { return localStorage.getItem('ton-flow:quic-view') } catch { return null }
-      },
-      write(view) {
-        try { localStorage.setItem('ton-flow:quic-view', view) } catch {}
-      }
-    }
-    const fromApp = /^#from=(\d+\.\d+\.\d+)$/.exec(location.hash)?.[1]
-    const requestedView = fromApp ? 'open' : location.hash.slice(1)
-    document.documentElement.dataset.view =
-      (['open', 'install'].includes(requestedView) ? requestedView : guideView.read()) === 'open' ? 'open' : 'install'
-  </script>
   <meta name="description" content="Open the TON dashboard over HTTPS or install TON Flow to read mainnet blocks directly from peers over QUIC">
   <link rel="icon" href="../icon.svg">
   <style>
@@ -79,13 +64,7 @@ body {
     .signature { gap: 5px; color: var(--success); background: var(--success-tint); padding: 4px 8px; border-radius: 6px; font-size: 13px; font-weight: 550 }
     .signature svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
     code { font: 13px/1.4 var(--mono); overflow-wrap: anywhere }
-    .views { display: flex; align-items: center; gap: 5px; margin-top: 14px; flex-wrap: wrap }
-    .views button { font-weight: 550; font-size: 14px }
-    .views button[aria-pressed="true"] { color: #fff; background: #096aaa }
-    .release { margin-left: auto; font-size: 13px; color: var(--muted) }
-    [data-view="install"] .open-only, [data-view="open"] .install-only,
-    [data-current] .update-step { display: none }
-    ol { list-style: none; padding: 0; counter-reset: step; margin: 10px 0 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px }
+    ol { list-style: none; padding: 0; counter-reset: step; margin: 20px 0 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px }
     li { counter-increment: step; position: relative; padding: 14px 20px 14px 54px }
     li + li { border-top: 1px solid var(--line) }
     li::before { content: counter(step, decimal-leading-zero); position: absolute; left: 18px; top: 17px; color: var(--focus); font: 15px var(--mono) }
@@ -108,8 +87,7 @@ body {
     @media (max-height: 720px) and (min-width: 701px) {
       header { padding: 7px 0 }
       main { padding: 12px 0 }
-      .views { margin-top: 9px }
-      ol { margin: 8px 0 }
+      ol { margin: 12px 0 }
       li { padding-block: 10px }
       li::before { top: 13px }
       details { padding-block: 8px }
@@ -144,20 +122,15 @@ body {
         Digitally signed
       </span>
     </div>
-    <p>This <a href="https://developer.chrome.com/docs/iwa/introduction">Isolated Web App</a> reads TON mainnet blocks directly from peers over UDP</p>
-    <div class="views" role="group" aria-label="Chrome instructions">
-      <button type="button" data-guide="install">Install</button>
-      <button type="button" data-guide="open">Open or update</button>
-      <span class="release" role="status">Stable · v1.2.0</span>
-    </div>
+    <p id="intro">Install the <a href="https://developer.chrome.com/docs/iwa/introduction">Isolated Web App</a> to read TON mainnet blocks directly from peers over UDP</p>
+    <p id="release" role="status" hidden></p>
     <ol>
       <li>
         <h2>Open in a new Chrome tab</h2>
         <a class="field" href="chrome://iwa-dev/"><code>chrome://iwa-dev/</code><span class="action" role="status">Copy</span></a>
-        <p class="install-only">Enable <code>Isolated Web Apps</code> if prompted, then turn on <code>Developer mode</code> and relaunch when asked</p>
-        <p class="open-only">Use the Chrome profile where you installed TON Flow</p>
+        <p>Enable <code>Isolated Web Apps</code> if prompted, then turn on <code>Developer mode</code> and relaunch when asked</p>
       </li>
-      <li id="manifest" class="install-only">
+      <li id="manifest">
         <h2>Choose Install → Update Manifest</h2>
         <p>Paste this link into <code>Update Manifest URL</code></p>
         <a class="field" href="./app/update.json"><code>app/update.json</code><span class="action" role="status">Copy</span></a>
@@ -167,22 +140,16 @@ body {
         <h2>Click TON Flow under Installed Applications</h2>
         <p>Look for <code>TON · QUIC</code> and new blocks</p>
       </li>
-      <li class="open-only update-step">
-        <h2>To update, close TON Flow first</h2>
-        <p>Click <code>Update</code> next to TON Flow, then click its name to reopen it</p>
-        <p>Installed from a file? <a href="./app/ton-flow-1.2.0.swbn" download="ton-flow.swbn">Download v1.2.0</a> and select it when prompted</p>
-      </li>
     </ol>
     <details id="manual">
       <summary>Install from a signed file</summary>
       <p><a href="./app/ton-flow-1.2.0.swbn" download="ton-flow.swbn">Download TON Flow</a> · v1.2.0 · 198.1 KiB</p>
       <p>Choose <code>Install</code> → <code>Signed Bundle</code>, click <code>Install</code> again and select the downloaded file</p>
-      <p>If the file picker is hidden, press <code>Alt+Tab</code></p>
-      <p>Version 1.0 uses a different signing key. Keep it installed to retain its data</p>
+      <p>If the file picker is hidden, press <code>Alt+Tab</code> or use the manifest in step 2</p>
       <p>Only install apps you trust · App ID <code>ur26dglbpbvp4b6gqncbosy6474ljovils7sytjildk6bry33guqaaic</code></p>
       <div class="field hash">SHA-256 <code>95a10f8d5565695e4a5fdfe495376c447a5506c35a81696bc9de9f95eef3f8ac</code><button type="button" aria-label="Copy SHA-256">Copy</button></div>
     </details>
-    <details id="flags" class="install-only">
+    <details id="flags">
       <summary>Missing the Install button?</summary>
       <p>Tested on Chrome 159 for Linux · Set both flags to <code>Enabled</code>, click <code>Relaunch</code> and return to step 1</p>
       <a class="field" href="chrome://flags/#enable-isolated-web-apps"><code>chrome://flags/#enable-isolated-web-apps</code><span class="action" role="status">Copy</span></a>
@@ -190,34 +157,31 @@ body {
       <p>On Linux you can also start Chrome with a separate user data directory</p>
       <div class="field"><code>google-chrome --user-data-dir="$HOME/.config/ton-flow-preview" --enable-features=IsolatedWebApps,IsolatedWebAppDevMode chrome://iwa-dev/</code><button type="button" aria-label="Copy Linux command">Copy</button></div>
     </details>
+    <details id="updates">
+      <summary>Update an existing installation</summary>
+      <p>Close TON Flow and click <code>Update</code> next to its name in the developer tool</p>
+      <p>If you installed from a file, select the latest signed file when prompted</p>
+      <p>Version 1.0 uses a different signing key, so install the current version separately to keep the old data</p>
+    </details>
   </main>
   <script>
-    const views = document.querySelectorAll('[data-guide]')
-    function showView(name, version) {
-      document.documentElement.dataset.view = name
-      for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.guide === name))
-      const release = document.querySelector('.release')
-      const latest = '1.2.0'
-      document.documentElement.toggleAttribute('data-current', name === 'open' && version === latest)
-      release.textContent = name === 'open' && version
-        ? (version === latest ? 'Up to date · v' + latest : 'From v' + version + ' · Stable v' + latest)
-        : 'Stable · v' + latest
+    // Check for updates passes a version in the URL. It is not proof of installation.
+    function checkRelease() {
+      const version = /^#from=(\d{1,9}\.\d{1,9}\.\d{1,9})$/.exec(location.hash)?.[1]
+      const stable = '1.2.0'
+      const status = document.getElementById('release')
+      document.getElementById('intro').hidden = Boolean(version)
+      status.hidden = !version
+      status.textContent = !version ? '' : version === stable
+        ? 'Up to date · v' + stable
+        : 'From v' + version + ' · Stable v' + stable
+      const updates = document.getElementById('updates')
+      updates.open = location.hash === '#open' || Boolean(version && version !== stable)
+      if (updates.open) updates.scrollIntoView({ block: 'nearest' })
     }
-    function switchView(view, version) {
-      guideView.write(view)
-      history.replaceState(null, '', '#' + view)
-      showView(view, version)
-    }
-    if (fromApp) switchView('open', fromApp)
-    else showView(document.documentElement.dataset.view)
-    for (const button of views) button.addEventListener('click', () => {
-      switchView(button.dataset.guide)
-    })
-    window.addEventListener('hashchange', () => {
-      const version = /^#from=(\d+\.\d+\.\d+)$/.exec(location.hash)?.[1]
-      if (version) switchView('open', version)
-      else if (['#install', '#open'].includes(location.hash)) showView(location.hash.slice(1))
-    })
+    checkRelease()
+    window.addEventListener('hashchange', checkRelease)
+
     for (const field of document.querySelectorAll('.field')) {
       const code = field.querySelector('code')
       const button = field.querySelector('button, .action')
