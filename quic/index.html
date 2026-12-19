@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1d1c" media="(prefers-color-scheme: dark)">
+  <title>Direct QUIC · TON Flow</title>
+  <link rel="icon" href="../icon.svg">
+  <style>
+    /* Adapted from ilyar/tlb public/style.css, see public/tlb-license.txt */
+:root {
+  color-scheme: light dark;
+  font-family: Inter, system-ui, sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  --page: light-dark(#faf9f6, #1c1d1c);
+  --panel: light-dark(#fffefa, #242524);
+  --code: light-dark(#ffffff, #1e201f);
+  --text: light-dark(#282b2c, #f1eee7);
+  --muted: light-dark(#596369, #acb4b4);
+  --line: light-dark(#d4d7d2, #494d49);
+  --wash: light-dark(#f2f3ef, #2a2e2b);
+  --accent: #30a1f5;
+  --focus: light-dark(#096aaa, var(--accent));
+  --tint: color-mix(in srgb, var(--accent) 18%, var(--code));
+  --error: light-dark(#ae313c, #ff939a);
+  --success: light-dark(#147343, #6bd99f);
+  --success-tint: color-mix(in srgb, var(--success) 10%, var(--code));
+  --type: light-dark(#5145a1, #bdb2ff);
+  --key: light-dark(#096aaa, #81c6f9);
+  --string: light-dark(#116959, #82ddc8);
+  --number: light-dark(#7a4f1a, #ffc757);
+  --tag: var(--number);
+  --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--page);
+}
+
+    * { box-sizing: border-box }
+    body { font: 16px/1.5 system-ui,sans-serif }
+    header,main { width: min(94%, 680px); margin: auto }
+    header { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding:14px 0 }
+    .brand { display:flex; align-items:center; gap:9px; color:var(--text); font-weight:650; font-size:22px; letter-spacing:-.04em }
+    a { color:var(--focus); text-decoration:none }
+    a:hover { text-decoration:underline }
+    header a { font-size:14px }
+    main { padding:clamp(24px,6vh,60px) 6px }
+    h1 { font-size:clamp(30px,5vw,42px); line-height:1.12; letter-spacing:-.045em; margin:10px 0 }
+    h2 { font-size:18px; margin:0 }
+    p { margin:10px 0 }
+    .label,code { font: 13px/1.5 var(--mono); overflow-wrap:anywhere }
+    .label { color:var(--number) }
+    .download { display:inline-block; margin:12px 0; padding:11px 16px; border-radius:7px; color:white; background:#096aaa; font-weight:600 }
+    .card { padding:20px; margin:14px 0 20px; background:var(--panel); border:1px solid var(--line); border-radius:12px }
+    ol { padding-left:22px; margin-bottom:0 }
+    li { padding-left:4px; margin-top:12px }
+    li::marker { color:var(--focus); font-weight:bold }
+    code { background:var(--wash); padding:2px 4px; border-radius:4px; user-select:all }
+    small,footer { font-size:13px; color:var(--muted) }
+    footer { border-top:1px solid var(--line); margin-top:24px; padding-top:14px; overflow-wrap:anywhere }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="../icon.svg" width="28" height="28" alt="">TON Flow</a>
+    <a href="../">← Live dashboard</a>
+  </header>
+  <main>
+    <div class="label">Chrome desktop · Developer preview</div>
+    <h1>Read blocks directly from TON peers</h1>
+    <p>The <a href="../">web demo</a> works in a regular browser tab and loads blocks over HTTPS.
+       For a direct QUIC connection, install the signed Chrome app. It can open UDP sockets on your device.</p>
+    <a class="download" href="./ton-flow.swbn" download="ton-flow.swbn">Download TON Flow ↓</a>
+    <small> 458.8 KiB · .swbn</small>
+    <div class="card">
+      <h2>Install in a separate Chrome profile</h2>
+      <ol>
+        <li>Paste <code>chrome://flags/#enable-isolated-web-app-dev-mode</code> into the address bar. Select <strong>Enabled</strong> and relaunch Chrome.</li>
+        <li>Open <code>chrome://web-app-internals</code>. Choose <strong>Install IWA from Signed Web Bundle</strong> and select <strong>ton-flow.swbn</strong>.</li>
+        <li>Launch <strong>TON Flow</strong>. Look for <strong>TON · QUIC</strong> and a changing block number.</li>
+      </ol>
+    </div>
+    <p>The app starts at a saved block ID. If it falls behind, <strong>Jump to live</strong> asks TON Center for a recent ID once. The blocks still come from TON peers.</p>
+    <p>Tested on Chrome 159 for Linux. If your browser lacks the install option or your network blocks UDP, <a href="../">open the web demo</a>.</p>
+    <footer>
+      Only install bundles you trust. This demo checks file hashes and does not verify validator consensus.
+      <a href="https://developer.chrome.com/docs/iwa/introduction">Chrome installation guide ↗</a>
+      <p>SHA-256 · <code>4f6c3c9237f81a0fbc16051ceb25bc6a3a9e0ca020001519e0633e1b202c112e</code></p>
+    </footer>
+  </main>
+</body>
+</html>
