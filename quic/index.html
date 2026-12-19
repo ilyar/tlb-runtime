@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1c1d1c" media="(prefers-color-scheme: dark)">
-  <title>Direct QUIC · TON Flow</title>
+  <title>TON Flow: direct QUIC in Chrome</title>
+  <meta name="description" content="Install TON Flow in Chrome and read mainnet blocks directly from TON peers over QUIC">
   <link rel="icon" href="../icon.svg">
   <style>
     /* Adapted from ilyar/tlb public/style.css, see public/tlb-license.txt */
@@ -43,26 +44,48 @@ body {
 
     * { box-sizing: border-box }
     body { font: 16px/1.5 system-ui,sans-serif }
-    header,main { width: min(94%, 680px); margin: auto }
-    header { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding:14px 0 }
-    .brand { display:flex; align-items:center; gap:9px; color:var(--text); font-weight:650; font-size:22px; letter-spacing:-.04em }
-    a { color:var(--focus); text-decoration:none }
-    a:hover { text-decoration:underline }
-    header a { font-size:14px }
-    main { padding:clamp(24px,6vh,60px) 6px }
-    h1 { font-size:clamp(30px,5vw,42px); line-height:1.12; letter-spacing:-.045em; margin:10px 0 }
-    h2 { font-size:18px; margin:0 }
-    p { margin:10px 0 }
-    .label,code { font: 13px/1.5 var(--mono); overflow-wrap:anywhere }
-    .label { color:var(--number) }
-    .download { display:inline-block; margin:12px 0; padding:11px 16px; border-radius:7px; color:white; background:#096aaa; font-weight:600 }
-    .card { padding:20px; margin:14px 0 20px; background:var(--panel); border:1px solid var(--line); border-radius:12px }
-    ol { padding-left:22px; margin-bottom:0 }
-    li { padding-left:4px; margin-top:12px }
-    li::marker { color:var(--focus); font-weight:bold }
-    code { background:var(--wash); padding:2px 4px; border-radius:4px; user-select:all }
-    small,footer { font-size:13px; color:var(--muted) }
-    footer { border-top:1px solid var(--line); margin-top:24px; padding-top:14px; overflow-wrap:anywhere }
+    header,main { width: min(92%, 980px); margin: auto }
+    header,.brand,.field { display: flex; align-items: center }
+    header { justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 14px }
+    .brand { gap: 9px; color: var(--text); font-weight: 650; font-size: 23px; letter-spacing: -.04em }
+    a { color: var(--focus); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px }
+    header a,.download { text-decoration: none }
+    a:hover { text-decoration: underline }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px }
+    main { padding: clamp(24px, 5vh, 52px) 0 }
+    h1,h2,p,ol { margin: 0 }
+    h1 { font-size: clamp(30px, 4vw, 42px); line-height: 1.15; letter-spacing: -.045em; margin: 8px 0 14px; text-wrap: balance }
+    h2 { font-size: 20px; letter-spacing: -.025em; line-height: 1.3 }
+    p { margin-top: 10px }
+    .intro { max-width: 720px; text-wrap: pretty }
+    .label,code { font: 13px/1.5 var(--mono) }
+    .label { color: var(--number) }
+    code { color: var(--text); overflow-wrap: anywhere }
+    li > code, p > code { white-space: nowrap }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 28px 44px; margin-top: 32px; align-items: start }
+    aside { grid-column: 2; grid-row: 1 / span 2; border: 1px solid var(--line); padding: 20px; border-radius: 10px; background: var(--panel); font-size: 14px }
+    .download { display: block; text-align: center; padding: 11px 6px; border-radius: 6px; color: white; background: #096aaa; font-size: 16px; font-weight: 600 }
+    .file { margin: 8px 0 18px; text-align: center; font: 12px/1.5 var(--mono); color: var(--muted) }
+    aside h2 { font: 13px var(--mono); margin-top: 18px }
+    ol { padding-left: 1.35em }
+    li { margin-top: 14px; padding-left: 5px }
+    li::marker { font: 14px var(--mono); color: var(--focus) }
+    .field { justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--code) }
+    .field code { user-select: all; min-width: 0 }
+    button { font: 13px system-ui,sans-serif; padding: 7px 10px; border: 0; border-radius: 4px; color: var(--focus); background: var(--wash); cursor: pointer }
+    button:hover { background: var(--tint) }
+    aside .field { flex-wrap: wrap; padding: 10px }
+    aside code { font-size: 12px }
+    .note { color: var(--muted); font-size: 14px }
+    @media (max-width: 880px) {
+      header,main { max-width: 650px }
+      .layout { display: flex; flex-direction: column; gap: 24px; margin-top: 22px }
+      aside,section { width: 100% }
+      aside { padding: 16px }
+      .brand { font-size: 20px }
+      .file { margin-bottom: 10px }
+      aside .field { flex-wrap: nowrap; padding: 8px }
+    }
   </style>
 </head>
 <body>
@@ -71,27 +94,59 @@ body {
     <a href="../">← Live dashboard</a>
   </header>
   <main>
-    <div class="label">Chrome desktop · Developer preview</div>
-    <h1>Read blocks directly from TON peers</h1>
-    <p>The <a href="../">web demo</a> works in a regular browser tab and loads blocks over HTTPS.
-       For a direct QUIC connection, install the signed Chrome app. It can open UDP sockets on your device.</p>
-    <a class="download" href="./ton-flow.swbn" download="ton-flow.swbn">Download TON Flow ↓</a>
-    <small> 458.8 KiB · .swbn</small>
-    <div class="card">
-      <h2>Install in a separate Chrome profile</h2>
-      <ol>
-        <li>Paste <code>chrome://flags/#enable-isolated-web-app-dev-mode</code> into the address bar. Select <strong>Enabled</strong> and relaunch Chrome.</li>
-        <li>Open <code>chrome://web-app-internals</code>. Choose <strong>Install IWA from Signed Web Bundle</strong> and select <strong>ton-flow.swbn</strong>.</li>
-        <li>Launch <strong>TON Flow</strong>. Look for <strong>TON · QUIC</strong> and a changing block number.</li>
-      </ol>
+    <div class="label">Developer preview</div>
+    <h1>TON Flow: direct QUIC in Chrome</h1>
+    <p class="intro">TON Flow connects to TON mainnet peers over QUIC and decodes blocks in your browser</p>
+    <p class="intro">Direct UDP access requires a Chrome <a href="https://developer.chrome.com/docs/iwa/direct-sockets">Isolated Web App</a> (IWA)</p>
+    <div class="layout">
+      <aside aria-label="Signed web bundle">
+        <a class="download" href="./ton-flow.swbn" download="ton-flow.swbn">Download TON Flow</a>
+        <p class="file">ton-flow.swbn · 458.8 KiB</p>
+        <p>Tested on Chrome 159 for Linux</p>
+        <p>Only install bundles you trust</p>
+        <h2>SHA-256</h2>
+        <div class="field"><code>4f6c3c9237f81a0fbc16051ceb25bc6a3a9e0ca020001519e0633e1b202c112e</code><button type="button" aria-label="Copy SHA-256">Copy</button></div>
+        <p class="note">If Chrome lacks the install option or your network blocks UDP, use the <a href="../">web demo over HTTPS</a></p>
+      </aside>
+      <section>
+        <h2>Install in a separate Chrome profile</h2>
+        <ol>
+          <li>Paste this address into Chrome
+            <div class="field"><code>chrome://flags/#enable-isolated-web-app-dev-mode</code><button type="button" aria-label="Copy developer mode address">Copy</button></div>
+            Select <code>Enabled</code> for this flag and relaunch Chrome
+          </li>
+          <li>Open the app installer
+            <div class="field"><code>chrome://web-app-internals</code><button type="button" aria-label="Copy installer address">Copy</button></div>
+            Choose <a href="https://developer.chrome.com/docs/iwa/introduction">Install IWA from Signed Web Bundle</a> and select <code>ton-flow.swbn</code>
+          </li>
+          <li>Launch TON Flow and look for <code>TON · QUIC</code> and a changing block number</li>
+        </ol>
+      </section>
+      <section>
+        <h2>Follow the latest blocks</h2>
+        <p>TON Flow starts from the masterchain block ID saved in the bundle</p>
+        <p>If the app falls behind, select <code>Jump to live</code></p>
+        <p>TON Flow requests a recent block ID from <a href="https://docs.ton.org/api/v3/blockchain-data/get-blocks">TON Center</a> once and continues to download blocks from peers</p>
+        <p class="note">TON Flow checks block file hashes but does not verify validator consensus</p>
+      </section>
     </div>
-    <p>The app starts at a saved block ID. If it falls behind, <strong>Jump to live</strong> asks TON Center for a recent ID once. The blocks still come from TON peers.</p>
-    <p>Tested on Chrome 159 for Linux. If your browser lacks the install option or your network blocks UDP, <a href="../">open the web demo</a>.</p>
-    <footer>
-      Only install bundles you trust. This demo checks file hashes and does not verify validator consensus.
-      <a href="https://developer.chrome.com/docs/iwa/introduction">Chrome installation guide ↗</a>
-      <p>SHA-256 · <code>4f6c3c9237f81a0fbc16051ceb25bc6a3a9e0ca020001519e0633e1b202c112e</code></p>
-    </footer>
   </main>
+  <script>
+    for (const button of document.querySelectorAll('.field button')) {
+      const code = button.previousElementSibling
+      let timer
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent)
+          button.textContent = 'Copied'
+        } catch {
+          getSelection().selectAllChildren(code)
+          button.textContent = 'Selected'
+        }
+        clearTimeout(timer)
+        timer = setTimeout(() => { button.textContent = 'Copy' }, 1800)
+      })
+    }
+  </script>
 </body>
 </html>
